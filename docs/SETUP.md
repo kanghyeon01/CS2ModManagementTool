@@ -37,11 +37,12 @@
    ```powershell
    winget install -e --id Python.Python.3.12
    winget install -e --id Git.Git
-   winget install -e --id Microsoft.DotNet.SDK.8
+   winget install -e --id Microsoft.DotNet.SDK.10
    irm https://claude.ai/install.ps1 | iex
    dotnet tool install -g ilspycmd
    ```
-   Git for Windows가 있어야 Claude Code가 Bash 도구를 씁니다.
+   Git for Windows가 있어야 Claude Code가 Bash 도구를 씁니다. .NET은 10 SDK를 씁니다(.NET 8은 2026년 11월에
+   지원이 끝났고, 최신 `ilspycmd`는 .NET 10 SDK가 있어야 설치됩니다). 모드는 netstandard2.1이라 그대로 빌드됩니다.
 7. **GitHub 푸시 권한**: 만료가 없는 SSH 키를 권장합니다.
    ```powershell
    ssh-keygen -t ed25519 -C "cs2mmt-pc"
@@ -62,7 +63,7 @@
      `-continuelastsave`로 바로 열립니다. 그렇지 않으면 하네스가 이름으로 찾아 엽니다.
 10. **에이전트 설치**:
     ```powershell
-    git clone https://github.com/kanghyeon01/CS2ModManagementTool C:\CS2ModManagementTool
+    git clone -b main https://github.com/kanghyeon01/CS2ModManagementTool C:\CS2ModManagementTool
     cd C:\CS2ModManagementTool
     powershell -ExecutionPolicy Bypass -File deploy\windows\install.ps1
     ```
@@ -112,7 +113,7 @@ claude setup-token
 
 ```bash
 sudo apt install python3 git efibootmgr ethtool
-git clone https://github.com/kanghyeon01/CS2ModManagementTool ~/CS2ModManagementTool
+git clone -b main https://github.com/kanghyeon01/CS2ModManagementTool ~/CS2ModManagementTool
 cd ~/CS2ModManagementTool
 sudo sh deploy/linux-pc/install.sh        # 처음엔 /etc/cs2mmt/agent-linux.toml만 만들고 멈춥니다
 sudo nano /etc/cs2mmt/agent-linux.toml    # 컨트롤러 주소, api_token
@@ -156,7 +157,7 @@ sudo python3 -m cs2mmt agent linux-switch --check --config /etc/cs2mmt/agent-lin
 ```bash
 sudo apt install python3 build-essential curl git
 sudo useradd --system --home /var/lib/cs2mmt --create-home cs2mmt
-sudo git clone https://github.com/kanghyeon01/CS2ModManagementTool /opt/cs2mmt
+sudo git clone -b main https://github.com/kanghyeon01/CS2ModManagementTool /opt/cs2mmt
 sudo chown -R cs2mmt /opt/cs2mmt          # !update_tool이 git pull 할 수 있게
 sudo install -d -o cs2mmt -m 750 /etc/cs2mmt
 # /etc/cs2mmt 에 controller.toml (id="server", role="secondary", data_dir="/var/lib/cs2mmt",
@@ -195,8 +196,8 @@ Steam 확인이 오래 실패하면 신호를 멈추고, 서비스가 "실패" �
   파일·`mods/`·`cache/`·`work/`는 git이 무시하므로 영향이 없습니다.
 - 모드 추가도 같습니다: `config/mods.toml`을 고쳐 푸시하고 `!update_tool`.
 - SSH로 직접 할 때는 기기에서 `sh deploy/update.sh`.
-- 업데이트는 `main` 브랜치를 따라갑니다(`[update] branch`로 변경 가능). 지금 작업 브랜치를 먼저
-  `main`에 합쳐 두세요. 저장소가 비공개라면 각 기기에 읽기 전용 배포 키(deploy key)를 등록해야
+- 업데이트는 `main` 브랜치를 따라갑니다(`[update] branch`로 변경 가능). 설치할 때도 `git clone -b main`으로
+  받으세요. 저장소가 비공개라면 각 기기에 읽기 전용 배포 키(deploy key)를 등록해야
   `git pull`이 됩니다. 이 저장소에는 비밀 값이 없으므로 공개로 두는 편이 간단합니다.
 - 시험하다 꼬였을 때: `!clear`(대기 작업 모두 취소), `!cancel <id>`(진행 중 작업), 설치 스크립트는
   다시 실행해도 기존 설정을 지우지 않습니다. 상태를 완전히 처음으로 돌리려면 NAS의 `data` 폴더만

@@ -24,7 +24,7 @@ Write-Host "1) tools"
 $ok = $true
 $ok = (Need 'python' 'winget install -e --id Python.Python.3.12') -and $ok
 $ok = (Need 'git' 'winget install -e --id Git.Git') -and $ok
-$ok = (Need 'dotnet' 'winget install -e --id Microsoft.DotNet.SDK.8') -and $ok
+$ok = (Need 'dotnet' 'winget install -e --id Microsoft.DotNet.SDK.10') -and $ok
 $ok = (Need 'claude' 'irm https://claude.ai/install.ps1 | iex   (then: claude setup-token)') -and $ok
 if (-not (Need 'ilspycmd' 'dotnet tool install -g ilspycmd   (optional: API diff for Claude)')) { }
 if (-not $ok) { Write-Host "Install the missing tools, open a new PowerShell and run this script again."; exit 1 }

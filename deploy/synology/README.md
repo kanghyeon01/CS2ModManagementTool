@@ -13,7 +13,7 @@ Plus 시리즈(x86)와 DSM 7.2의 일부 J 시리즈(ARM64)에서 Container Mana
 3. 이 저장소를 NAS에 **git으로** 받습니다(Package Center의 Git Server 패키지가 `git`을 설치합니다).
    zip으로 받으면 `!update_tool`이 동작하지 않습니다.
    ```
-   cd /volume1/docker/cs2mmt && git clone https://github.com/kanghyeon01/CS2ModManagementTool
+   cd /volume1/docker/cs2mmt && git clone -b main https://github.com/kanghyeon01/CS2ModManagementTool
    ```
 4. Container Manager → 프로젝트 → 생성에서 경로를 이 저장소의 `deploy` 폴더로 지정하고
    `docker-compose.yml`을 사용합니다. `.env.example`을 `.env`로 복사해 `REPO_DIR`(받은 저장소),

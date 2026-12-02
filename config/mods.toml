@@ -34,7 +34,7 @@ forum_threads = ["https://forum.paradoxplaza.com/forum/threads/realistic-aviatio
 identifiers = ["RealisticAviation.", "ui-mods/RealisticAviation.mjs"]
 log_names = ["RealisticAviation"]
 smoke_expect = [
-    'Game \S+, Realistic Aviation',
+    'Game .+, Realistic Aviation',
     # With airports in the test city, the tower logs each airport's airspace once it starts.
     # Uncomment when the test save has at least one airport:
     # 'Airspace of airport',
@@ -63,7 +63,7 @@ assembly = "RealisticAviationATIS"
 depends_on = ["RealisticAviation"]
 identifiers = ["RealisticAviationATIS", "ui-mods/RealisticAviationATIS.mjs"]
 log_names = ["RealisticAviationATIS"]
-smoke_expect = ['Game \S+, Aviation Weather Add-on']
+smoke_expect = ['Game .+, Aviation Weather Add-on']
 version_files = [
     { path = "UI/RealisticAviationATIS.mjs", pattern = '^ \* Version: (?P<v>[0-9.]+)\s*$' },
 ]

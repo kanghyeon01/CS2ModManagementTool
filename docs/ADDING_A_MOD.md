@@ -15,7 +15,7 @@ depends_on = []                                   # 이 모드가 참조하는 �
 release_with = []                                 # 함께 배포해야 하는 모드
 forum_threads = ["https://forum.paradoxplaza.com/forum/threads/....12345/"]
 identifiers = ["MyNewMod.", "ui-mods/MyNewMod.mjs"]   # 로그에서 이 모드의 오류를 알아보는 문자열
-smoke_expect = ['Game \S+, My New Mod']           # 스모크 테스트 때 모드 로그에 꼭 나와야 하는 줄
+smoke_expect = ['Game .+, My New Mod']           # 스모크 테스트 때 모드 로그에 꼭 나와야 하는 줄
 version_files = [
     { path = "UI/MyNewMod.mjs", pattern = '^ \* Version: (?P<v>[0-9.]+)\s*$' },
 ]

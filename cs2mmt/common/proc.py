@@ -54,7 +54,7 @@ def run(
     timeout: Optional[float] = None,
     input_text: Optional[str] = None,
     log_file: Optional[Path] = None,
-    extra_env: Optional[Mapping[str, str]] = None,
+    extra_env: Optional[Mapping[str, Optional[str]]] = None,
 ) -> ProcResult:
     """Runs ``argv``; output goes to temporary files so large outputs never block the pipe.
 
@@ -65,7 +65,11 @@ def run(
     if env is not None or extra_env:
         full_env = dict(os.environ if env is None else env)
         if extra_env:
-            full_env.update({k: str(v) for k, v in extra_env.items()})
+            for k, v in extra_env.items():
+                if v is None:  # None removes an inherited variable
+                    full_env.pop(k, None)
+                else:
+                    full_env[k] = str(v)
     kwargs: Dict = {}
     if IS_WINDOWS:
         kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)

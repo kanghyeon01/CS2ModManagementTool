@@ -224,7 +224,7 @@ class ClaudeRunner:
     def __init__(
         self,
         executable: str = "claude",
-        env: Optional[Mapping[str, str]] = None,
+        env: Optional[Mapping[str, Optional[str]]] = None,
         work_dir: Optional[Path] = None,
         run: Callable[..., proc.ProcResult] = proc.run,
         default_model: Optional[str] = None,

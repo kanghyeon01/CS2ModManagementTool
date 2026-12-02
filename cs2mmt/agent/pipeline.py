@@ -191,11 +191,17 @@ class Agent:
 
     def claude(self) -> ClaudeRunner:
         s = self.cfg.section("secrets")
-        env: Dict[str, str] = {}
+        env: Dict[str, Optional[str]] = {}
         if s.get("claude_oauth_token"):
             env["CLAUDE_CODE_OAUTH_TOKEN"] = str(s["claude_oauth_token"])
         if s.get("anthropic_api_key"):
             env["ANTHROPIC_API_KEY"] = str(s["anthropic_api_key"])
+        elif s.get("claude_oauth_token"):
+            # Claude Code prefers an API key over the subscription token, and `claude -p` uses one
+            # without asking: an ANTHROPIC_API_KEY left in this PC's environment would bill the
+            # Console account instead of the Pro/Max plan. Only the configured token may be used.
+            env["ANTHROPIC_API_KEY"] = None
+            env["ANTHROPIC_AUTH_TOKEN"] = None
         for k, v in dict(self.cfg.get("claude.env", {}) or {}).items():
             env[str(k)] = str(v)
         return ClaudeRunner(

@@ -455,3 +455,27 @@ def test_triage_session_has_no_tools():
     assert argv[argv.index("--tools") + 1] == ""  # every built-in tool is off, not only the listed ones
     assert [c["id"] for c in out] == ["forum:1"]  # an id the session invented is dropped
 
+
+
+def test_subscription_token_is_not_overridden_by_an_inherited_api_key(monkeypatch, tmp_path):
+    # proc.run: None removes an inherited variable
+    monkeypatch.setenv("CS2MMT_TEST_VAR", "inherited")
+    code = "import os; print(os.environ.get('CS2MMT_TEST_VAR', 'gone'), os.environ.get('CS2MMT_SET'))"
+    r = proc.run([sys.executable, "-c", code], extra_env={"CS2MMT_TEST_VAR": None, "CS2MMT_SET": "x"})
+    assert r.stdout.split() == ["gone", "x"]
+    # the agent's Claude environment drops ANTHROPIC_API_KEY when only the plan token is configured
+    from cs2mmt.agent.pipeline import Agent
+    from cs2mmt.common.config import Config
+
+    class FakeAgent:
+        work_root = tmp_path
+        _run = staticmethod(proc.run)
+
+        def __init__(self, secrets):
+            self.cfg = Config({"secrets": secrets})
+
+    env = Agent.claude(FakeAgent({"claude_oauth_token": "sk-ant-oat01-x"})).env
+    assert env["CLAUDE_CODE_OAUTH_TOKEN"] == "sk-ant-oat01-x"
+    assert env["ANTHROPIC_API_KEY"] is None and env["ANTHROPIC_AUTH_TOKEN"] is None
+    env = Agent.claude(FakeAgent({"anthropic_api_key": "sk-ant-api03-y"})).env
+    assert env == {"ANTHROPIC_API_KEY": "sk-ant-api03-y"}

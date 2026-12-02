@@ -386,3 +386,32 @@ def test_triage_result_queues_bug_fix_jobs(ctl):
     assert fixes[0].payload["approval"] == "require"
     texts = ctl.capture.texts()
     assert "게이트에서 멈춤" in texts and "주입 시도" in texts and "답글 초안: Thanks" in texts
+
+
+def test_retry_requeues_a_failed_job(ctl):
+    assert ctl.command("!retry") == "다시 실행할 실패 작업이 없습니다."
+    job = ctl.store.enqueue("publish_approved", {"approval_id": "ap-1203-d0b821", "work_key": "publish:ap-1203-d0b821"}, priority=20)
+    ctl.store.transition(job.id, ["queued"], "failed", finished_at=ctl.clock(), message="ModPublisher 종료 코드 2147516566")
+    reply = ctl.command("!retry ap-1203-d0b821")
+    assert "다시 예약" in reply and job.id in reply
+    queued = ctl.store.jobs(["queued"])
+    assert len(queued) == 1 and queued[0].kind == "publish_approved" and queued[0].payload["work_key"] == "publish:ap-1203-d0b821"
+    assert "이미 같은 작업" in ctl.command("!retry")
+    assert "그런 실패 작업이 없습니다" in ctl.command("!retry nope")
+
+
+def test_modpublisher_runs_with_dotnet_roll_forward(tmp_path, monkeypatch):
+    from cs2mmt.agent.windows.publish import run_modpublisher
+    from cs2mmt.common.proc import ProcResult
+    seen = {}
+
+    def fake_run(argv, cwd=None, timeout=None, log_file=None, extra_env=None, **kw):
+        seen["env"] = extra_env
+        return ProcResult(argv=list(argv), code=2147516566, stdout="", stderr="", timed_out=False, duration_s=0.1)
+
+    monkeypatch.delenv("DOTNET_ROLL_FORWARD", raising=False)
+    exe = tmp_path / "ModPublisher.exe"
+    exe.write_text("")
+    r = run_modpublisher(exe, "Update", tmp_path / "PublishConfiguration.xml", tmp_path, run=fake_run)
+    assert seen["env"] == {"DOTNET_ROLL_FORWARD": "Major"}
+    assert not r.ok and r.kind == "dotnet_missing" and "0x80008096" in r.message

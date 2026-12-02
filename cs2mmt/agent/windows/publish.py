@@ -28,6 +28,8 @@ __all__ = ["PublishResult", "find_modpublisher", "stage_content", "run_modpublis
 
 log = logging.getLogger("cs2mmt.publish")
 
+FRAMEWORK_MISSING = 0x80008096  # .NET host: no compatible framework found
+
 KNOWN_FAILURES = [
     (r"Could not auto log in|not logged in|You were not logged in|login failed", "pdx_login",
      "Paradox 계정 자동 로그인 실패: 이 PC에서 게임을 켜 Paradox 계정에 로그인한 뒤 종료해야 합니다."),
@@ -101,7 +103,15 @@ def run_modpublisher(
     argv = [str(exe), verb, str(config_path), "-c", str(content_dir)]
     if verbose:
         argv.append("-v")
-    r = run(argv, cwd=exe.parent, timeout=timeout_s, log_file=log_file)
+    # ModPublisher is a framework-dependent .NET app. When the .NET version it was built for is
+    # missing it exits with 0x80008096 (FrameworkMissingFailure, 2147516566); "Major" lets it use
+    # a newer installed runtime only in that case (the right version is still used when present).
+    env = None if os.environ.get("DOTNET_ROLL_FORWARD") else {"DOTNET_ROLL_FORWARD": "Major"}
+    r = run(argv, cwd=exe.parent, timeout=timeout_s, log_file=log_file, extra_env=env)
+    if r.code in (FRAMEWORK_MISSING, FRAMEWORK_MISSING - 2 ** 32):
+        return PublishResult(False, r.code, "dotnet_missing",
+                             "ModPublisher에 필요한 .NET 런타임이 없습니다 (종료 코드 0x80008096). "
+                             "PC에서 dotnet --list-runtimes로 확인하고 맞는 .NET 런타임을 설치하세요.", r.tail(25))
     out = r.stdout + "\n" + r.stderr
     for rx, kind, message in KNOWN_FAILURES:
         if re.search(rx, out, re.I):

@@ -776,9 +776,11 @@ class Controller:
             return ("명령어 (이 채널에 입력)\n!status 상태\n!jobs 최근 작업\n!approve <id> / !reject <id> 승인·거절 (✅/❌ 반응으로도 가능)\n"
                     "!pause / !resume 자동 작업 멈춤·재개\n!maintenance [시간] PC를 Windows로 켜 두기(원격 접속용, 기본 2시간)\n"
                     "!done 원격 점검 끝(PC 끄기)\n!update_tool 모든 기기의 도구를 GitHub 최신으로 업데이트\n!clear 대기 중인 작업 모두 취소\n"
-                    "!home on|off 집에 있음 모드(PC를 깨우지 않음)\n!run update|rehearsal|check 수동 실행\n!cancel <작업id> 진행 중 작업 취소")
+                    "!home on|off 집에 있음 모드(PC를 깨우지 않음)\n!run update|rehearsal|check 수동 실행\n!cancel <작업id> 진행 중 작업 취소\n!retry [작업id 또는 승인id] 실패한 작업 다시 실행(생략하면 가장 최근 것)")
         if cmd == "status":
             return self.status_text()
+        if cmd == "retry":
+            return self.retry_failed(args[0] if args else None)
         if cmd == "jobs":
             rows = ["최근 작업"]
             for j in self.store.jobs(None, limit=10):
@@ -858,6 +860,25 @@ class Controller:
                 return "작업을 취소했습니다."
             return "이미 끝난 작업입니다."
         return "알 수 없는 명령입니다. !help"
+
+    RETRYABLE = ("publish_approved", "game_update", "rehearsal", "bugfix")
+
+    def retry_failed(self, ref: Optional[str] = None) -> str:
+        """Queues a failed job again with the same payload (and work key: the agent only skips work
+        that succeeded). ``ref``: a job id or an approval id; none = the latest failed job."""
+        failed = [j for j in self.store.jobs(["failed"], limit=200) if j.kind in self.RETRYABLE]
+        if ref:
+            failed = [j for j in failed if j.id == ref or j.payload.get("approval_id") == ref]
+        if not failed:
+            return "다시 실행할 실패 작업이 없습니다." if not ref else "그런 실패 작업이 없습니다: %s" % ref
+        job = max(failed, key=lambda j: j.finished_at or j.updated or 0)
+        if any(j.kind == job.kind and j.payload.get("work_key") == job.payload.get("work_key")
+               for j in self.store.jobs(["queued", "dispatched", "running"], limit=200)):
+            return "이미 같은 작업이 대기 중이거나 실행 중입니다."
+        prio = {"publish_approved": 20, "game_update": 10}.get(job.kind, 30)
+        new = self.store.enqueue(job.kind, dict(job.payload), priority=prio)
+        self.store.event("retry of %s queued as %s" % (job.id, new.id))
+        return "%s 작업을 다시 예약했습니다 (%s → %s)." % (KIND_LABELS.get(job.kind, job.kind), job.id, new.id)
 
     def _discord_loop(self) -> None:
         bot = self.notifier.discord()

@@ -26,13 +26,35 @@ class Git:
         self.log_file = log_file
         self._run = run
         self._sleep = sleep
+        self._fallback_email: Optional[str] = None
+
+    # Commands that write an author/committer identity.
+    _NEEDS_IDENTITY = ("commit", "tag", "merge", "cherry-pick", "rebase", "stash")
+
+    def _email(self, command: str) -> str:
+        """The configured author e-mail; otherwise, for commands that need one and when git has no
+        user.email of its own, the e-mail of the repository's latest commit (the owner's usual,
+        often GitHub "noreply", address), so an unattended commit never stops at
+        "Please tell me who you are"."""
+        if self.author_email or command not in self._NEEDS_IDENTITY:
+            return self.author_email
+        if self._fallback_email is None:
+            self._fallback_email = ""
+            base = ["git", "-C", str(self.repo)]
+            r = self._run(base + ["config", "user.email"], timeout=30, log_file=self.log_file)
+            if not (r.ok and r.stdout.strip()):
+                r = self._run(base + ["log", "-1", "--format=%ae"], timeout=30, log_file=self.log_file)
+                if r.ok and "@" in r.stdout:
+                    self._fallback_email = r.stdout.strip().splitlines()[0]
+        return self._fallback_email
 
     def _git(self, *args: str, timeout: float = 300, check: bool = True, retries: int = 0) -> proc.ProcResult:
         argv = ["git", "-C", str(self.repo)]
         if self.author_name:
             argv += ["-c", "user.name=%s" % self.author_name]
-        if self.author_email:
-            argv += ["-c", "user.email=%s" % self.author_email]
+        email = self._email(args[0] if args else "")
+        if email:
+            argv += ["-c", "user.email=%s" % email]
         argv += ["-c", "core.autocrlf=false", "-c", "core.quotepath=false"]
         argv += list(args)
         delay = 2.0

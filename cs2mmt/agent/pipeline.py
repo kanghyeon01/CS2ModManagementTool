@@ -409,8 +409,8 @@ class JobRun:
                 g.clone(mod.repo if mod.repo.endswith(".git") else mod.repo + ".git", mod.default_branch)
             elif not g.is_clean():
                 # Leftovers of an interrupted job: keep them, but out of the way.
-                self.a._run(["git", "-C", str(self.a.mod_dir(mod)), "stash", "push", "-u", "-m", "cs2mmt %s leftover" % self.claimed.id],
-                            timeout=120, log_file=self.log_file)
+                # Through Git so the stash gets an identity even without a global user.email.
+                g._git("stash", "push", "-u", "-m", "cs2mmt %s leftover" % self.claimed.id, timeout=120, check=False)
                 o.notes.append("작업 폴더에 남은 변경을 git stash로 보관함")
             try:
                 if g.current_branch() != mod.default_branch:

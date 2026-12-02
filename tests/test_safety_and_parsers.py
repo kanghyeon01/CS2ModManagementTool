@@ -479,3 +479,38 @@ def test_subscription_token_is_not_overridden_by_an_inherited_api_key(monkeypatc
     assert env["ANTHROPIC_API_KEY"] is None and env["ANTHROPIC_AUTH_TOKEN"] is None
     env = Agent.claude(FakeAgent({"anthropic_api_key": "sk-ant-api03-y"})).env
     assert env == {"ANTHROPIC_API_KEY": "sk-ant-api03-y"}
+
+
+def test_git_commit_without_configured_email_uses_the_repos_last_author(tmp_path, monkeypatch):
+    if shutil.which("git") is None:
+        pytest.skip("git not installed")
+    from cs2mmt.agent.windows.gitops import Git
+
+    # No global or system git identity, like a fresh Windows PC.
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "no-global"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    for k in ("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL", "EMAIL"):
+        monkeypatch.delenv(k, raising=False)
+    repo = tmp_path / "mod"
+    repo.mkdir()
+    base = ["git", "-C", str(repo)]
+    assert proc.run(base + ["init", "-q"]).ok
+    (repo / "a.txt").write_text("1")
+    assert proc.run(base + ["add", "a.txt"]).ok
+    assert proc.run(base + ["-c", "user.name=Owner", "-c", "user.email=1+owner@users.noreply.github.com", "commit", "-qm", "seed"]).ok
+    (repo / "a.txt").write_text("2")
+    g = Git(repo, author_name="Bot (CS2MMT)")
+    g.commit("bump", ["a.txt"])
+    out = proc.run(base + ["log", "-1", "--format=%an <%ae>|%ce"]).stdout.strip()
+    assert out == "Bot (CS2MMT) <1+owner@users.noreply.github.com>|1+owner@users.noreply.github.com"
+    # a configured e-mail still wins
+    (repo / "a.txt").write_text("3")
+    Git(repo, author_name="Bot", author_email="bot@example.com").commit("again", ["a.txt"])
+    assert proc.run(base + ["log", "-1", "--format=%ae"]).stdout.strip() == "bot@example.com"
+    # leftovers of an interrupted job can be stashed without a global identity too
+    (repo / "a.txt").write_text("dirty")
+    g2 = Git(repo, author_name="Bot (CS2MMT)")
+    assert not g2.is_clean()
+    assert g2._git("stash", "push", "-u", "-m", "leftover", check=False).ok and g2.is_clean()

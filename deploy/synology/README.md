@@ -1,5 +1,23 @@
 # 시놀로지 NAS에 설치하기
 
+## 가장 빠른 방법: 설치 스크립트 (DSM 7.1의 Docker 패키지, DSM 7.2+의 Container Manager 모두)
+
+1. 패키지 센터에서 **Docker**(DSM 7.1) 또는 **Container Manager**(DSM 7.2 이상)와 **Git Server**를 설치합니다.
+2. 제어판 → 터미널 및 SNMP → SSH 서비스 활성화. PC의 PowerShell에서 `ssh <NAS 관리자 계정>@<NAS IP>`.
+3. 아래를 차례로 실행합니다. 스크립트가 디스코드 값(채널 ID, 내 사용자 ID, 봇 토큰, 웹후크 주소)과
+   PC의 MAC 주소를 묻고, 설정 파일을 만들고, 컨트롤러와 C 감시기 컨테이너를 띄운 뒤, PC 설치에 쓸
+   공유 API 토큰을 보여 줍니다. 다시 실행해도 설정 파일은 지우지 않습니다.
+   ```
+   sudo -i
+   mkdir -p /volume1/docker/cs2mmt && cd /volume1/docker/cs2mmt
+   git clone -b main https://github.com/kanghyeon01/CS2ModManagementTool
+   sh CS2ModManagementTool/deploy/synology/setup.sh
+   ```
+4. 디스코드 채널에 `!status`를 보내 봇이 답하는지 확인합니다.
+
+첫 실행은 게임 업데이트 배포도 승인 후에 하도록(`[approval] game_update = "require"`) 설정됩니다.
+무인으로 돌릴 때는 `/volume1/docker/cs2mmt/config/controller.toml`에서 `"auto"`로 바꾸고 스크립트를 다시 실행합니다.
+
 ## A. Container Manager가 되는 모델 (권장)
 
 Plus 시리즈(x86)와 DSM 7.2의 일부 J 시리즈(ARM64)에서 Container Manager를 쓸 수 있습니다.

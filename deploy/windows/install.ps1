@@ -59,7 +59,14 @@ for m in load_registry(Path("config/mods.toml")).mods:
     print("  cloning %s -> %s" % (m.repo, d))
     subprocess.run(["git", "clone", "--branch", m.default_branch, m.repo, str(d)], check=True)
 '@
-python -c $py
+# Windows PowerShell 5.1 strips the double quotes from arguments passed to native programs, so
+# `python -c $py` breaks; run the code from a file instead.
+$pyFile = Join-Path $env:TEMP 'cs2mmt-clone-mods.py'
+Set-Content -Path $pyFile -Value $py -Encoding UTF8
+python $pyFile
+$cloneExit = $LASTEXITCODE
+Remove-Item $pyFile -ErrorAction SilentlyContinue
+if ($cloneExit -ne 0) { Write-Host "  cloning the mods failed (see above); fix it and run this script again" -ForegroundColor Yellow }
 
 Write-Host "4) scheduled task"
 $action = New-ScheduledTaskAction -Execute (Get-Command python).Source -Argument "-m cs2mmt agent run --config `"$AgentToml`" --mode boot" -WorkingDirectory $Repo

@@ -42,6 +42,8 @@ sources = ["steamcmd_api", "steamcmd"]   # api.steamcmd.net first, SteamCMD as a
 steamcmd_path = ""                      # e.g. /usr/games/steamcmd
 poll_minutes = 15
 settle_minutes = 30                     # wait this long after a new build appears (hotfixes)
+reverify_hours = 12                     # mods not yet verified on the current build: check again this often
+reverify_max = 6                        # ... at most this many times per build (then ask the owner)
 watch_branches = []                     # e.g. ["beta"]: heads-up only
 
 [forum]

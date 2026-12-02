@@ -200,6 +200,76 @@ def test_steam_watcher_baseline_settle_and_job(tmp_path):
     assert w.poll() is None and len(jobs) == 1
 
 
+def test_steam_watcher_compares_with_the_verified_build(tmp_path):
+    t = [1_000_000.0]
+    store = Store(tmp_path / "s.sqlite3", clock=lambda: t[0])
+    http = FakeHttp()
+    http.timeupdated = str(int(t[0]))
+    jobs, msgs = [], []
+    notify = lambda text, level="info": msgs.append((level, text))
+    w = SteamWatcher(store, http, jobs.append, notify, sources=["steamcmd_api"], settle_minutes=30, reverify_hours=12, reverify_max=2)
+    w.poll()
+    assert w.verified() == "100"  # installed while the mods work
+    http.build = "101"
+    w.poll()
+    t[0] += 1801
+    assert w.poll() == "101" and jobs[-1]["old_build"] == "100"
+    # the job failed for good: nothing verified on 101 yet
+    assert w.poll() is None and len(jobs) == 1  # first notice only starts the clock
+    t[0] += 6 * 3600
+    assert w.poll() is None and len(jobs) == 1
+    t[0] += 6 * 3600 + 1
+    w.poll()
+    assert len(jobs) == 2 and jobs[-1] == {"old_build": "100", "new_build": "101", "reason": "reverify"}
+    assert msgs[-1][0] == "warning" and "1/2" in msgs[-1][1]
+    t[0] += 12 * 3600 + 1
+    w.poll()
+    assert len(jobs) == 3 and "2/2" in msgs[-1][1]
+    t[0] += 12 * 3600 + 1
+    w.poll()
+    assert len(jobs) == 3 and "자동 재시도를 멈춥니다" in msgs[-1][1]  # capped, said once
+    n = len(msgs)
+    t[0] += 12 * 3600 + 1
+    w.poll()
+    assert len(jobs) == 3 and len(msgs) == n
+    # a later success (e.g. !run update) verifies the build and stops the re-checks
+    assert w.mark_verified("101") and w.verified() == "101" and store.kv_get("steam.reverify") is None
+    assert not w.mark_verified("100") and not w.mark_verified(None) and w.verified() == "101"
+    t[0] += 12 * 3600 + 1
+    w.poll()
+    assert len(jobs) == 3
+    # the next update diffs from the verified build
+    http.build = "103"
+    w.poll()
+    t[0] += 1801
+    assert w.poll() == "103" and jobs[-1]["old_build"] == "101"
+
+
+def test_steam_watcher_waits_while_a_job_is_open_and_migrates(tmp_path):
+    t = [1_000_000.0]
+    store = Store(tmp_path / "s.sqlite3", clock=lambda: t[0])
+    store.kv_set("steam.public.buildid", "100")  # set up by a version without the verified build
+    store.kv_set("steam.public.verified", "99")
+    http = FakeHttp()
+    http.build = "100"
+    http.timeupdated = str(int(t[0]))
+    jobs = []
+    w = SteamWatcher(store, http, lambda p: jobs.append(store.enqueue("game_update", p)), lambda *a, **k: None,
+                     sources=["steamcmd_api"], reverify_hours=1)
+    w.poll()
+    t[0] += 3601
+    w.poll()
+    assert len(jobs) == 1
+    t[0] += 3601
+    w.poll()  # the re-check is still queued: no second one
+    assert len(jobs) == 1
+    store2 = Store(tmp_path / "s2.sqlite3", clock=lambda: t[0])
+    store2.kv_set("steam.public.buildid", "100")
+    w2 = SteamWatcher(store2, http, jobs.append, lambda *a, **k: None, sources=["steamcmd_api"])
+    w2.poll()
+    assert w2.verified() == "100"  # older setups: the baseline counts as verified
+
+
 def test_steamcmd_cli_source():
     out = (FIX / "steamcmd_app_info_print.txt").read_text()
     fake = lambda argv, timeout=None: proc.ProcResult(list(argv), 0, out, "", False, 1.0)

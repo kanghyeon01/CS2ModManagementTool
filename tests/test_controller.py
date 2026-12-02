@@ -119,6 +119,7 @@ def test_game_update_job_through_the_api(ctl):
     assert c.heartbeat(claimed, "build") is True
     c.complete(claimed, "succeeded", {"mods": {}}, "모든 모드 정상")
     assert ctl.store.get_job(job.id).state == "succeeded"
+    assert ctl.steam.verified() == "102"  # the mods now work with the job's build
     assert "게임 업데이트 대응 완료" in ctl.capture.texts() and "모든 모드 정상" in ctl.capture.texts()
     assert ctl.capture.texts().count("모든 모드 정상") == 1  # complete + dedupe broadcast notify once
     assert c.claim("main-pc") is None
@@ -148,6 +149,7 @@ def test_two_controllers_run_a_job_once(tmp_path):
         agent.complete(claimed, "succeeded", {}, "done")
         b_job = b.store.jobs(None)[0]
         assert b_job.state == "succeeded" and b_job.result == {"duplicate_of": "game_update:101"}
+        assert a.steam.verified() == "101" and b.steam.verified() == "101"  # the peer learns it too
         assert agent.claim("main-pc") is None
         # the secondary stays quiet while the primary answers
         b.peers.tick()

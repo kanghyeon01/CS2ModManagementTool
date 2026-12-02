@@ -151,6 +151,8 @@ class Controller:
             settle_minutes=float(cfg.get("steam.settle_minutes", 30)),
             steamcmd_path=cfg.get("steam.steamcmd_path") or shutil.which("steamcmd"),
             watch_branches=cfg.get_list("steam.watch_branches"),
+            reverify_hours=float(cfg.get("steam.reverify_hours", 12)),
+            reverify_max=int(cfg.get("steam.reverify_max", 6)),
         )
         self.forum = ForumWatcher(self.store, self.http, registry, self._on_items, self.notify,
                                   ignore_authors=cfg.get_list("forum.ignore_authors"))
@@ -438,6 +440,9 @@ class Controller:
         lines = ["CS2 모드 관리 — %s (%s, v%s)" % (self.id, "주 시스템" if self.role == "primary" else "보조 시스템", __version__)]
         if last:
             lines.append("게임 빌드: %s (확인 %s, %s)" % (last.get("buildid"), _ago(now - float(last.get("at", now))), last.get("source")))
+            verified = self.steam.verified()
+            if verified and str(verified) != str(last.get("buildid")):
+                lines.append("모드가 마지막으로 확인된 빌드: %s (현재 빌드에서는 아직 확인 전)" % verified)
         else:
             lines.append("게임 빌드: 아직 확인 전")
         queued = self.store.jobs(["queued"])
@@ -582,6 +587,8 @@ class Controller:
         self.store.transition(job_id, ["running", "dispatched", "queued"], state, finished_at=self.clock(), result=result,
                               message=str(body.get("summary") or "")[:1000], stage="done")
         self._finish_notification(job, key, state, str(body.get("summary") or ""))
+        if job.kind == "game_update" and state == "succeeded":
+            self.steam.mark_verified(job.payload.get("new_build"))
         if job.kind == "triage" and state == "succeeded":
             classified = result.get("classified") or []
             items = job.payload.get("items", [])
@@ -609,6 +616,7 @@ class Controller:
                 known = self.store.kv_get("steam.public.buildid")
                 if known is None or (str(build).isdigit() and str(known).isdigit() and int(build) > int(known)):
                     self.store.kv_set("steam.public.buildid", build)
+                self.steam.mark_verified(build)
         return 200, {"closed": closed}
 
     @staticmethod

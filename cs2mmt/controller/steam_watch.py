@@ -130,6 +130,8 @@ class SteamWatcher:
         watch_branches: Optional[List[str]] = None,
         clock=None,
         run=proc.run,
+        reverify_hours: float = 12,
+        reverify_max: int = 6,
     ):
         self.store = store
         self.http = http
@@ -143,6 +145,8 @@ class SteamWatcher:
         self.watch_branches = watch_branches or []
         self.clock = clock or store.clock
         self._run = run
+        self.reverify_s = reverify_hours * 3600
+        self.reverify_max = reverify_max
 
     def fetch(self, branch: Optional[str] = None) -> BuildInfo:
         branch = branch or self.branch
@@ -169,12 +173,19 @@ class SteamWatcher:
         now = self.clock()
         self.store.kv_set("steam.last_check", {"at": now, "buildid": info.buildid, "source": info.source})
         if known is None:
+            # The mods work with the build that is out when the tool is installed.
             self.store.kv_set(key, info.buildid)
+            self.store.kv_set(self.verified_key, info.buildid)
             self.store.event("Steam baseline: build %s (%s)" % (info.buildid, info.source))
             return None
+        verified = self.verified()
+        if verified is None:  # set up by an older version: same assumption as the baseline
+            verified = str(known)
+            self.store.kv_set(self.verified_key, verified)
         if str(info.buildid) == str(known):
             self.store.kv_delete("steam.pending")
             self._check_other_branches()
+            self._reverify(str(known), str(verified))
             return None
         pending = self.store.kv_get("steam.pending")
         if not pending or pending.get("buildid") != info.buildid:
@@ -190,7 +201,8 @@ class SteamWatcher:
             log.warning("patch notes: %s", e)
         game_version = next((n["game_version"] for n in reversed(notes) if n.get("game_version")), "")
         payload = {
-            "old_build": str(known),
+            # From the last build the mods were verified on, so a failed update in between is covered.
+            "old_build": str(verified),
             "new_build": str(info.buildid),
             "timeupdated": info.timeupdated,
             "game_version_hint": game_version,
@@ -204,6 +216,61 @@ class SteamWatcher:
         title = notes[-1]["title"] if notes else ""
         self.notify("게임 업데이트 감지: 빌드 %s → %s%s\n모드 점검 작업을 예약했습니다." % (known, info.buildid, ("\n" + title) if title else ""))
         return info.buildid
+
+    # ------------------------------------------------------------------ verified build
+    @property
+    def verified_key(self) -> str:
+        return "steam.%s.verified" % self.branch
+
+    def verified(self) -> Optional[str]:
+        """The last build a game_update job succeeded on (the mods are known to work with it)."""
+        v = self.store.kv_get(self.verified_key)
+        return None if v is None else str(v)
+
+    def mark_verified(self, build: Any) -> bool:
+        """Called when a game_update job for ``build`` succeeded. Never moves backwards."""
+        b = str(build or "")
+        if not b.isdigit():
+            return False
+        cur = self.verified()
+        if cur is not None and cur.isdigit() and int(cur) >= int(b):
+            return False
+        self.store.kv_set(self.verified_key, b)
+        self.store.kv_delete("steam.reverify")
+        self.store.event("Mods verified on build %s" % b)
+        return True
+
+    def _reverify(self, current: str, verified: str) -> None:
+        """The game is at ``current`` but the mods were last verified on an older build (the
+        update job failed for good, or was cancelled): try again every ``reverify_hours``,
+        at most ``reverify_max`` times per build, while no game_update job is open."""
+        if current == verified or self.reverify_s <= 0:
+            return
+        if not (current.isdigit() and verified.isdigit() and int(current) > int(verified)):
+            return
+        if any(j.kind == "game_update" for j in self.store.jobs(["queued", "dispatched", "running"], limit=200)):
+            return
+        now = self.clock()
+        st = self.store.kv_get("steam.reverify") or {}
+        if st.get("build") != current:
+            # First time we see it unverified with nothing open: wait a full interval before retrying.
+            self.store.kv_set("steam.reverify", {"build": current, "count": 0, "last": now})
+            return
+        if now - float(st.get("last", 0)) < self.reverify_s:
+            return
+        count = int(st.get("count", 0))
+        if count >= self.reverify_max:
+            if not st.get("gave_up"):
+                st["gave_up"] = True
+                self.store.kv_set("steam.reverify", st)
+                self.notify("빌드 %s에서 모드 점검이 %d번 연속 실패해 자동 재시도를 멈춥니다. 확인이 필요합니다 (다시 하려면 !run update)."
+                            % (current, count), level="warning")
+            return
+        self.enqueue({"old_build": verified, "new_build": current, "reason": "reverify"})
+        self.store.kv_set("steam.reverify", {"build": current, "count": count + 1, "last": now})
+        self.store.event("Re-check queued: mods verified on %s, game at %s (try %d)" % (verified, current, count + 1))
+        self.notify("모드가 아직 현재 게임 빌드 %s에서 확인되지 않았습니다 (마지막 확인: %s). 점검을 다시 예약했습니다 (%d/%d)."
+                    % (current, verified, count + 1, self.reverify_max), level="warning")
 
     def _check_other_branches(self) -> None:
         """Beta branches only produce a heads-up message; nothing is built for them."""

@@ -95,6 +95,7 @@ def run_modpublisher(
     content_dir: Path,
     verbose: bool = True,
     timeout_s: float = 1200,
+    cwd: Optional[Path] = None,
     log_file: Optional[Path] = None,
     run=proc.run,
 ) -> PublishResult:
@@ -107,7 +108,10 @@ def run_modpublisher(
     # missing it exits with 0x80008096 (FrameworkMissingFailure, 2147516566); "Major" lets it use
     # a newer installed runtime only in that case (the right version is still used when present).
     env = None if os.environ.get("DOTNET_ROLL_FORWARD") else {"DOTNET_ROLL_FORWARD": "Major"}
-    r = run(argv, cwd=exe.parent, timeout=timeout_s, log_file=log_file, extra_env=env)
+    # ModPublisher resolves the paths inside the configuration (Thumbnail, Screenshot) against its
+    # working directory, as the mod template runs it from the project folder. Run anywhere else
+    # and it uploads the page without the thumbnail, replacing it with the default image.
+    r = run(argv, cwd=cwd or config_path.parent.parent, timeout=timeout_s, log_file=log_file, extra_env=env)
     if r.code in (FRAMEWORK_MISSING, FRAMEWORK_MISSING - 2 ** 32):
         return PublishResult(False, r.code, "dotnet_missing",
                              "ModPublisher에 필요한 .NET 런타임이 없습니다 (종료 코드 0x80008096). "

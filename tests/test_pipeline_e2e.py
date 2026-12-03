@@ -158,6 +158,11 @@ with open(log, "a") as f:
     f.write(json.dumps({"argv": sys.argv[1:], "files": sorted(p.name for p in content.iterdir())}) + "\n")
 if os.environ.get("FAKE_PUBLISH_MODE") == "login":
     print("Could not auto log in: You were not logged in before"); sys.exit(1)
+# Like the real ModPublisher: paths in the configuration are relative to the working directory.
+import re
+m = re.search(r'<Thumbnail Value="([^"]+)"', Path(sys.argv[2]).read_text(encoding="utf-8-sig"))
+if m and not (Path.cwd() / m.group(1)).is_file():
+    print("Thumbnail %s not found from %s" % (m.group(1), Path.cwd())); sys.exit(3)
 print("Uploading..."); print("Done.")
 '''
 

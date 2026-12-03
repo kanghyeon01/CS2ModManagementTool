@@ -628,7 +628,8 @@ class JobRun:
             self.stage("publish", "%s %s" % (mod.id, verb))
             staged = stage_content(content_src, self.work / "publish" / mod.id)
             res = run_modpublisher(exe, verb, mod_dir / mod.publish_config, staged, verbose=bool(self.a.cfg.get("publish.verbose", True)),
-                                   timeout_s=float(self.a.cfg.get("publish.timeout_minutes", 20)) * 60, log_file=self.log_file, run=self.a._run)
+                                   timeout_s=float(self.a.cfg.get("publish.timeout_minutes", 20)) * 60, log_file=self.log_file, run=self.a._run,
+                                   cwd=mod_dir)
             if not res.ok:
                 o.published = False
                 o.status = "failed"

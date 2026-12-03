@@ -407,11 +407,31 @@ def test_modpublisher_runs_with_dotnet_roll_forward(tmp_path, monkeypatch):
 
     def fake_run(argv, cwd=None, timeout=None, log_file=None, extra_env=None, **kw):
         seen["env"] = extra_env
+        seen["cwd"] = cwd
         return ProcResult(argv=list(argv), code=2147516566, stdout="", stderr="", timed_out=False, duration_s=0.1)
 
     monkeypatch.delenv("DOTNET_ROLL_FORWARD", raising=False)
     exe = tmp_path / "ModPublisher.exe"
     exe.write_text("")
-    r = run_modpublisher(exe, "Update", tmp_path / "PublishConfiguration.xml", tmp_path, run=fake_run)
+    mod_dir = tmp_path / "MyMod"
+    r = run_modpublisher(exe, "Update", mod_dir / "Properties" / "PublishConfiguration.xml", tmp_path, run=fake_run)
     assert seen["env"] == {"DOTNET_ROLL_FORWARD": "Major"}
+    # relative Thumbnail paths resolve against the mod's project folder, as with the mod template
+    assert seen["cwd"] == mod_dir
+    run_modpublisher(exe, "Update", mod_dir / "Properties" / "PublishConfiguration.xml", tmp_path, run=fake_run, cwd=tmp_path / "x")
+    assert seen["cwd"] == tmp_path / "x"
     assert not r.ok and r.kind == "dotnet_missing" and "0x80008096" in r.message
+
+
+def test_republish_queues_an_approved_release_again(ctl):
+    assert "승인된 요청이 아닙니다" in ctl.command("!republish ap-none")
+    ap = ctl.store.add_approval(kind="publish", title="t", body="b", payload={"mods": [{"id": "RA", "branch": "cs2mmt/x", "commit": "abc"}], "game_build": "1"},
+                                policy="require", job_id=None, auto_at=None, expires=ctl.clock() + 3600, approval_id="ap-1203-d0b821")
+    assert "승인된 요청이 아닙니다" in ctl.command("!republish ap-1203-d0b821")  # still pending
+    ctl.store.decide_approval("ap-1203-d0b821", "approved", "discord")
+    reply = ctl.command("!republish ap-1203-d0b821")
+    assert "다시 업로드" in reply
+    job = ctl.store.jobs(["queued"])[0]
+    assert job.kind == "publish_approved" and job.payload["approval_id"] == "ap-1203-d0b821"
+    assert job.payload["work_key"].startswith("publish:ap-1203-d0b821:again-") and job.payload["mods"][0]["commit"] == "abc"
+    assert "이미 같은 배포" in ctl.command("!republish ap-1203-d0b821")

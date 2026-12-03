@@ -776,11 +776,13 @@ class Controller:
             return ("명령어 (이 채널에 입력)\n!status 상태\n!jobs 최근 작업\n!approve <id> / !reject <id> 승인·거절 (✅/❌ 반응으로도 가능)\n"
                     "!pause / !resume 자동 작업 멈춤·재개\n!maintenance [시간] PC를 Windows로 켜 두기(원격 접속용, 기본 2시간)\n"
                     "!done 원격 점검 끝(PC 끄기)\n!update_tool 모든 기기의 도구를 GitHub 최신으로 업데이트\n!clear 대기 중인 작업 모두 취소\n"
-                    "!home on|off 집에 있음 모드(PC를 깨우지 않음)\n!run update|rehearsal|check 수동 실행\n!cancel <작업id> 진행 중 작업 취소\n!retry [작업id 또는 승인id] 실패한 작업 다시 실행(생략하면 가장 최근 것)")
+                    "!home on|off 집에 있음 모드(PC를 깨우지 않음)\n!run update|rehearsal|check 수동 실행\n!cancel <작업id> 진행 중 작업 취소\n!retry [작업id 또는 승인id] 실패한 작업 다시 실행(생략하면 가장 최근 것)\n!republish <승인id> 승인된 배포를 다시 업로드")
         if cmd == "status":
             return self.status_text()
         if cmd == "retry":
             return self.retry_failed(args[0] if args else None)
+        if cmd == "republish" and args:
+            return self.republish(args[0])
         if cmd == "jobs":
             rows = ["최근 작업"]
             for j in self.store.jobs(None, limit=10):
@@ -879,6 +881,22 @@ class Controller:
         new = self.store.enqueue(job.kind, dict(job.payload), priority=prio)
         self.store.event("retry of %s queued as %s" % (job.id, new.id))
         return "%s 작업을 다시 예약했습니다 (%s → %s)." % (KIND_LABELS.get(job.kind, job.kind), job.id, new.id)
+
+    def republish(self, aid: str) -> str:
+        """Uploads an approved release again (e.g. to repair the page after a bad upload). Same
+        approved commits and checks; a new work key, because the agent skips work that succeeded."""
+        ap = self.store.get_approval(aid)
+        if ap is None or ap.state != "approved":
+            return "승인된 요청이 아닙니다: %s" % aid
+        if any(j.kind == "publish_approved" and j.payload.get("approval_id") == aid
+               for j in self.store.jobs(["queued", "dispatched", "running"], limit=200)):
+            return "이미 같은 배포가 대기 중이거나 실행 중입니다."
+        payload = dict(ap.payload)
+        payload["approval_id"] = aid
+        payload["work_key"] = "publish:%s:again-%d" % (aid, int(self.clock()))
+        job = self.store.enqueue("publish_approved", payload, priority=20)
+        self.store.event("republish of %s queued as %s" % (aid, job.id))
+        return "승인된 배포 %s를 다시 업로드하도록 예약했습니다 (%s)." % (aid, job.id)
 
     def _discord_loop(self) -> None:
         bot = self.notifier.discord()

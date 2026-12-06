@@ -103,6 +103,72 @@ class _Periodic:
             self.next_at = now + self.every * min(4, 1 + self.failures // 3)
 
 
+# Discord commands: (name, usage, one-line summary for !help, details for !<name> --help).
+COMMANDS = [
+    ("status", "!status", "상태 보기",
+     "지금 상태를 보여 줍니다: 게임 빌드, 모드가 마지막으로 확인된 빌드, 대기·진행 중인 작업, 승인 대기, "
+     "일시정지 여부, 가장 가까운 만료일.\n작업에는 영향이 없어 아무 때나 써도 됩니다."),
+    ("jobs", "!jobs", "최근 작업 10개",
+     "최근 작업 10개를 작업 id, 종류, 상태와 함께 보여 줍니다.\n!cancel, !retry에 쓰는 작업 id를 여기서 확인합니다."),
+    ("approve", "!approve <승인id>", "승인 (✅ 반응과 같음)",
+     "승인 요청을 승인합니다. 승인 메시지에서 ✅ 반응을 누르는 것과 같습니다.\n예: !approve ap-1203-d0b821"),
+    ("reject", "!reject <승인id>", "거절 (❌ 반응과 같음)",
+     "승인 요청을 거절합니다. 변경은 GitHub 브랜치에만 남고 배포하지 않습니다. ❌ 반응을 누르는 것과 같습니다.\n"
+     "예: !reject ap-1203-d0b821"),
+    ("maintenance", "!maintenance [시간]", "PC를 켜서 Windows로 켜 두기 (원격 접속용)",
+     "PC를 켜서 Windows로 부팅하고, 원격 접속(Jump Desktop 등)할 수 있게 켜 둡니다. 켜지면 알려 드립니다.\n"
+     "  시간: 켜 둘 시간, 시간 단위로 0.1~12 (기본 2)\n"
+     "예: !maintenance       2시간\n    !maintenance 3     3시간\n    !maintenance 0.5   30분\n"
+     "끝낼 때는 !done. 안 하면 시간이 지나 자동으로 꺼집니다.\n켜져 있는 동안 다른 대기 작업은 하지 않습니다."),
+    ("done", "!done", "원격 점검 끝내기 (PC 끄기)",
+     "!maintenance로 켜 둔 PC를 끕니다. 아직 켜지기 전이면 예약을 취소합니다."),
+    ("pause", "!pause", "자동 작업 멈춤",
+     "PC를 깨워 하는 자동 작업을 멈춥니다. Steam·포럼 감시와 알림은 계속합니다. 다시 시작은 !resume."),
+    ("resume", "!resume", "자동 작업 재개", "!pause로 멈춘 자동 작업을 다시 시작합니다."),
+    ("home", "!home on|off", "집에 있음 모드",
+     "on: 집에 있음 모드. PC를 깨우지 않고 작업을 쌓아 둡니다 (PC를 직접 쓰실 때).\n"
+     "off: 다시 자동으로 PC를 깨웁니다."),
+    ("run", "!run update|rehearsal|check", "수동 실행",
+     "  update: 게임 업데이트 대응을 지금 실행 (고칠 게 없으면 변경 없이 끝남)\n"
+     "  rehearsal: 배포 없이 전체 과정을 시험\n"
+     "  check: Steam·포럼·GitHub를 지금 바로 확인\n예: !run rehearsal"),
+    ("cancel", "!cancel <작업id>", "작업 취소",
+     "대기 중인 작업은 바로 취소하고, 진행 중인 작업은 PC가 다음 보고 때 멈춥니다.\n"
+     "작업 id는 !status나 !jobs에서 확인합니다. 예: !cancel gameupda-20261202-4b6ffa"),
+    ("clear", "!clear", "대기 중인 작업 모두 취소",
+     "대기 중인 작업을 모두 취소합니다. 진행 중인 작업은 그대로 두니 !cancel을 쓰세요."),
+    ("retry", "!retry [작업id 또는 승인id]", "실패한 작업 다시 실행",
+     "실패한 작업을 같은 내용으로 다시 실행합니다. 생략하면 가장 최근에 실패한 작업입니다.\n"
+     "대상: 배포, 게임 업데이트 대응, 리허설, 버그 수정. 예: !retry ap-1203-d0b821"),
+    ("republish", "!republish <승인id>", "승인된 배포 다시 업로드",
+     "이미 승인된 배포를 Paradox Mods에 다시 올립니다 (페이지 복구용). 승인된 커밋 그대로 올립니다.\n"
+     "예: !republish ap-1203-d0b821"),
+    ("update_tool", "!update_tool", "모든 기기의 도구를 GitHub 최신으로",
+     "NAS·서버의 도구를 GitHub main의 최신으로 바꾸고 다시 시작합니다 (실패하면 자동으로 되돌림).\n"
+     "PC 에이전트는 다음에 켜질 때 스스로 업데이트합니다."),
+    ("help", "!help [명령]", "이 도움말",
+     "명령 목록을 보여 줍니다. 명령 이름을 붙이면 그 명령의 자세한 사용법을 보여 줍니다.\n"
+     "예: !help maintenance  (!maintenance --help 와 같음)"),
+]
+_COMMAND_INFO = {c[0]: c for c in COMMANDS}
+
+
+def command_list_text() -> str:
+    lines = ["명령어 (이 채널에 입력)"]
+    lines += ["%s  %s" % (usage, summary) for _name, usage, summary, _detail in COMMANDS]
+    lines.append("")
+    lines.append("자세한 사용법: !<명령> --help  (예: !maintenance --help)")
+    return "\n".join(lines)
+
+
+def command_help_text(name: str) -> str:
+    info = _COMMAND_INFO.get(name.lstrip("!").lower())
+    if info is None:
+        return "알 수 없는 명령입니다: %s\n명령 목록은 !help" % name
+    _n, usage, summary, detail = info
+    return "사용법: %s\n%s\n\n%s" % (usage, summary, detail)
+
+
 class Controller:
     def __init__(self, cfg: Config, registry: Registry, store: Optional[Store] = None, http: Optional[HttpClient] = None, clock: Callable[[], float] = time.time):
         self.cfg = cfg
@@ -772,11 +838,11 @@ class Controller:
             return ""
         cmd = parts[0][1:].lower()  # commands are "!status": a leading / would open Discord's own command picker
         args = parts[1:]
+        # Linux style: "!maintenance --help" (or -h), and "!help maintenance".
+        if any(a.lower() in ("--help", "-h") for a in args):
+            return command_help_text(cmd)
         if cmd == "help":
-            return ("명령어 (이 채널에 입력)\n!status 상태\n!jobs 최근 작업\n!approve <id> / !reject <id> 승인·거절 (✅/❌ 반응으로도 가능)\n"
-                    "!pause / !resume 자동 작업 멈춤·재개\n!maintenance [시간] PC를 Windows로 켜 두기(원격 접속용, 기본 2시간)\n"
-                    "!done 원격 점검 끝(PC 끄기)\n!update_tool 모든 기기의 도구를 GitHub 최신으로 업데이트\n!clear 대기 중인 작업 모두 취소\n"
-                    "!home on|off 집에 있음 모드(PC를 깨우지 않음)\n!run update|rehearsal|check 수동 실행\n!cancel <작업id> 진행 중 작업 취소\n!retry [작업id 또는 승인id] 실패한 작업 다시 실행(생략하면 가장 최근 것)\n!republish <승인id> 승인된 배포를 다시 업로드")
+            return command_help_text(args[0]) if args else command_list_text()
         if cmd == "status":
             return self.status_text()
         if cmd == "retry":
@@ -861,6 +927,8 @@ class Controller:
                 self.store.transition(job.id, ["queued", "dispatched"], "cancelled", finished_at=self.clock(), message="cancelled from Discord")
                 return "작업을 취소했습니다."
             return "이미 끝난 작업입니다."
+        if cmd in _COMMAND_INFO:  # a known command used without its argument
+            return command_help_text(cmd)
         return "알 수 없는 명령입니다. !help"
 
     RETRYABLE = ("publish_approved", "game_update", "rehearsal", "bugfix")

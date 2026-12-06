@@ -435,3 +435,16 @@ def test_republish_queues_an_approved_release_again(ctl):
     assert job.kind == "publish_approved" and job.payload["approval_id"] == "ap-1203-d0b821"
     assert job.payload["work_key"].startswith("publish:ap-1203-d0b821:again-") and job.payload["mods"][0]["commit"] == "abc"
     assert "이미 같은 배포" in ctl.command("!republish ap-1203-d0b821")
+
+
+def test_linux_style_command_help(ctl):
+    listing = ctl.command("!help")
+    assert "!maintenance [시간]" in listing and "!maintenance --help" in listing
+    detail = ctl.command("!maintenance --help")
+    assert detail.startswith("사용법: !maintenance [시간]") and "!done" in detail
+    assert ctl.command("!maintenance -h") == detail == ctl.command("!help maintenance") == ctl.command("!help !maintenance")
+    assert not ctl.store.jobs(["queued"])  # --help never runs the command
+    assert ctl.command("!cancel").startswith("사용법: !cancel <작업id>")  # missing argument -> usage
+    assert ctl.command("!run").startswith("사용법: !run update|rehearsal|check")
+    assert "알 수 없는 명령" in ctl.command("!help nope")
+    assert ctl.command("!nope --help").startswith("알 수 없는 명령")

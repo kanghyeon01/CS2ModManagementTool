@@ -208,6 +208,16 @@ def selftest(cfg: Config) -> int:
         report("prompt %s" % name, (agent.prompts_dir / name).is_file())
     harness = agent.workspace / "harness" / "CS2MMTHarness" / "CS2MMTHarness.csproj"
     report("test harness project", harness.is_file(), str(harness))
+    if os.name == "nt":
+        from .jobboot import WinlogonRegistry
+
+        reg = WinlogonRegistry()
+        report("automatic sign-in stored (Sysinternals Autologon)", bool(reg.get("DefaultUserName")),
+               "used only for job boots" if reg.get("DefaultUserName") else "run autologon once and press Enable")
+        report("automatic sign-in off for normal starts", reg.get("AutoAdminLogon") != "1",
+               "" if reg.get("AutoAdminLogon") != "1" else "run: python -m cs2mmt autologon disarm (as administrator)")
+        task = agent._run(["schtasks", "/Query", "/TN", "CS2MMT Boot Check"], timeout=30)
+        report("start-up task 'CS2MMT Boot Check'", task.ok, "" if task.ok else "run deploy\\windows\\install.ps1 again")
     return 0 if ok else 1
 
 
@@ -239,6 +249,15 @@ def main_agent(config_path: str, mode: str, no_update: bool = False) -> int:
     cfg = load_config(Path(config_path))
     log_dir = cfg.get_path("agent.work_dir") or (cfg.get_path("agent.workspace", ".") / "work")
     setup_logging(log_dir / "agent.log", str(cfg.get("agent.log_level", "INFO")), cfg.secrets())
+    if os.name == "nt" and mode != "selftest":
+        # A job boot turned the automatic sign-in on to get here; turn it off again at once so
+        # the owner's next own start asks for the PIN as usual.
+        try:
+            from .jobboot import disarm_if_armed
+
+            disarm_if_armed()
+        except Exception as e:
+            log.warning("could not turn the automatic sign-in off: %s", e)
     if mode == "selftest":
         return selftest(cfg)
     if not no_update:

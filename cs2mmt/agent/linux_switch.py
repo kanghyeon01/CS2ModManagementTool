@@ -15,6 +15,7 @@ interrupted. Before rebooting, logged-in users get a message and a grace period 
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import shutil
@@ -25,6 +26,7 @@ from typing import Callable, List, Optional, Tuple
 from ..common import proc
 from ..common.config import Config
 from .client import ControllerRef, Controllers
+from .jobboot import clear_marker, find_esp, read_marker, write_marker
 
 __all__ = ["parse_efibootmgr", "find_entry", "set_next_boot", "boot_time", "user_sessions_active", "run_boot_switch",
            "grub_windows_entry", "grub_default_is_saved", "detect_method", "describe"]
@@ -187,6 +189,25 @@ def _wall(message: str, run) -> None:
         pass
 
 
+LOOP_GUARD_S = 15 * 60
+
+
+def _switched_recently(state_file: Path, job_id: str, now: float) -> bool:
+    try:
+        last = json.loads(state_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return bool(job_id) and last.get("job") == job_id and 0 <= now - float(last.get("at", 0)) < LOOP_GUARD_S
+
+
+def _remember_switch(state_file: Path, job_id: str, now: float) -> None:
+    try:
+        state_file.parent.mkdir(parents=True, exist_ok=True)
+        state_file.write_text(json.dumps({"job": job_id, "at": now}), encoding="utf-8")
+    except OSError as e:
+        log.warning("could not write %s: %s", state_file, e)
+
+
 def run_boot_switch(cfg: Config, watch: bool = False, run: Callable[..., proc.ProcResult] = proc.run, sleep=time.sleep) -> str:
     refs = [ControllerRef(c["id"], c["url"]) for c in cfg.get_list("controllers")]
     clients = Controllers(refs, str(cfg.require("secrets.api_token")))
@@ -196,6 +217,9 @@ def run_boot_switch(cfg: Config, watch: bool = False, run: Callable[..., proc.Pr
     wait_network = int(cfg.get("linux.network_wait_seconds", 300))
     idle_shutdown = int(cfg.get("linux.idle_shutdown_minutes", 0))
     bt = boot_time()
+    esp = find_esp(cfg.get("linux.esp_dir") or None)
+    if esp is not None and not watch:
+        clear_marker(esp)  # a job boot goes straight to Windows; any marker here is a leftover
     deadline = time.time() + (wait_network if not watch else 0)
     decision = {"action": "none"}
     while True:
@@ -209,6 +233,12 @@ def run_boot_switch(cfg: Config, watch: bool = False, run: Callable[..., proc.Pr
             return "busy"
         if CANCEL_FILE.exists():
             return "cancelled"
+        state_file = Path(str(cfg.get("linux.state_dir", "/var/lib/cs2mmt"))) / "last-switch.json"
+        if _switched_recently(state_file, str(decision.get("job_id") or ""), time.time()):
+            # Windows came back to Linux right after a switch for the same job (its own restart
+            # for the automatic sign-in did not stay in Windows): do not loop.
+            log.warning("already switched to Windows for job %s a few minutes ago; not switching again", decision.get("job_id"))
+            return "loop-guard"
         _wall("CS2 Mod Manager: rebooting into Windows in %ds for job %s. Cancel: sudo touch %s"
               % (grace, decision.get("job_id"), CANCEL_FILE), run)
         waited = 0
@@ -218,7 +248,18 @@ def run_boot_switch(cfg: Config, watch: bool = False, run: Callable[..., proc.Pr
                 return "cancelled"
             sleep(5)
             waited += 5
-        how = set_next_boot(method, target, run)
+        if esp is not None:
+            # Tells Windows this start is for a job: it signs in by itself this once (jobboot).
+            write_marker(esp, str(decision.get("job_id") or ""))
+        else:
+            log.warning("no EFI system partition found (linux.esp_dir): Windows will wait at the sign-in screen")
+        try:
+            how = set_next_boot(method, target, run)
+        except Exception:
+            if esp is not None:
+                clear_marker(esp)
+            raise
+        _remember_switch(state_file, str(decision.get("job_id") or ""), time.time())
         log.info("switching to Windows (%s) for job %s", how, decision.get("job_id"))
         run(["systemctl", "reboot"], timeout=30)
         return "rebooting"
@@ -246,6 +287,10 @@ def describe(cfg: Config, run: Callable[..., proc.ProcResult] = proc.run) -> str
             lines.append("  (설정은 %s입니다. 감지 결과와 다르면 auto로 두는 것을 권장합니다)" % method)
     except RuntimeError as e:
         lines.append("감지 실패: %s" % e)
+    esp = find_esp(cfg.get("linux.esp_dir") or None)
+    lines.append("EFI 시스템 파티션: %s" % (esp or "찾지 못함 (linux.esp_dir 설정 필요, 없으면 작업 부팅 때 Windows 자동 로그인 불가)"))
+    if esp is not None and read_marker(esp):
+        lines.append("  작업용 부팅 표시가 남아 있습니다 (다음 부팅 때 지워집니다)")
     refs = [ControllerRef(c["id"], c["url"]) for c in cfg.get_list("controllers")]
     try:
         clients = Controllers(refs, str(cfg.require("secrets.api_token")))

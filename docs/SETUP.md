@@ -27,12 +27,21 @@
 2. **랜카드 WoL**: 장치 관리자 → 네트워크 어댑터 → 속성
    - 전원 관리: "이 장치를 사용하여 컴퓨터의 대기 모드를 해제할 수 있음", "매직 패킷으로만" 체크
    - 고급: "Wake on Magic Packet" 사용, (있으면) "Shutdown Wake-On-Lan" 사용
-3. **자동 로그인**: Steam과 게임은 로그인된 화면이 있어야 돕니다. Microsoft Sysinternals의
-   Autologon(`winget install Microsoft.Sysinternals.Autologon`)을 실행해 계정을 지정합니다.
-   비밀번호는 LSA 비밀로 암호화되어 저장됩니다(관리자는 꺼낼 수 있으니 집 PC에서만 쓰세요).
+3. **작업용 부팅 때만 자동 로그인**: Steam과 게임은 로그인된 화면이 있어야 돕니다. 하지만 메인 PC라
+   평소에는 자동 로그인을 쓰지 않고, NAS가 작업 때문에 켠 부팅에서만 한 번 자동 로그인합니다.
+   - 비밀번호 저장: Microsoft Sysinternals의 Autologon(`winget install Microsoft.Sysinternals.Autologon`)을
+     실행해 계정과 비밀번호(Microsoft 계정이면 이메일과 그 비밀번호, PIN 아님)를 넣고 Enable을 누릅니다.
+     비밀번호는 LSA 비밀로 암호화되어 저장됩니다. 설정 > 계정 > 로그인 옵션의 "Windows Hello 로그인만
+     허용"이 켜져 있으면 비밀번호 로그인이 막혀 동작하지 않습니다.
+   - 그다음 10번의 설치 스크립트가 자동 로그인 스위치를 끄고, 시작할 때 도는 작업("CS2MMT Boot Check")을
+     등록합니다. 평소 부팅은 지금처럼 PIN을 묻습니다.
+   - 동작: 리눅스가 작업 때문에 Windows로 넘길 때 EFI 파티션에 표시를 남깁니다. Windows가 켜지면서 그
+     표시를 보면 자동 로그인을 켜고, 다음 부팅도 Windows로 정한 뒤 한 번 재시작합니다(1분쯤 더 걸림).
+     로그인되면 에이전트가 바로 자동 로그인을 다시 끕니다.
+   - 확인: `python -m cs2mmt autologon status` (관리자 PowerShell)
 4. **Windows 업데이트**: 작업 중 재부팅되지 않도록 사용 시간(활성 시간)을 넓게 잡거나 업데이트를
    일시 중지합니다. 휴가 때 업데이트를 몰아서 하세요.
-5. **절전**: 에이전트가 작업 중에는 절전을 막지만, "절전 안 함"으로 두는 편이 안전합니다.
+5. **절전**: 평소처럼 쓰셔도 됩니다. 에이전트가 작업하는 동안에는 스스로 절전을 막습니다.
 6. **도구 설치** (PowerShell):
    ```powershell
    winget install -e --id Python.Python.3.12

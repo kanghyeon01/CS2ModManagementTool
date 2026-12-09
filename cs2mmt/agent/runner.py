@@ -208,16 +208,6 @@ def selftest(cfg: Config) -> int:
         report("prompt %s" % name, (agent.prompts_dir / name).is_file())
     harness = agent.workspace / "harness" / "CS2MMTHarness" / "CS2MMTHarness.csproj"
     report("test harness project", harness.is_file(), str(harness))
-    if os.name == "nt":
-        from .jobboot import WinlogonRegistry
-
-        reg = WinlogonRegistry()
-        report("automatic sign-in stored (Sysinternals Autologon)", bool(reg.get("DefaultUserName")),
-               "used only for job boots" if reg.get("DefaultUserName") else "run autologon once and press Enable")
-        report("automatic sign-in off for normal starts", reg.get("AutoAdminLogon") != "1",
-               "" if reg.get("AutoAdminLogon") != "1" else "run: python -m cs2mmt autologon disarm (as administrator)")
-        task = agent._run(["schtasks", "/Query", "/TN", "CS2MMT Boot Check"], timeout=30)
-        report("start-up task 'CS2MMT Boot Check'", task.ok, "" if task.ok else "run deploy\\windows\\install.ps1 again")
     return 0 if ok else 1
 
 

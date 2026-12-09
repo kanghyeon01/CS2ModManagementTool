@@ -76,17 +76,13 @@ $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoi
 Register-ScheduledTask -TaskName 'CS2MMT Agent' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 Write-Host "  registered 'CS2MMT Agent' (at log-on of $env:USERNAME, highest privileges)"
 
-# Automatic sign-in only for job boots: at start-up (as SYSTEM) look for the marker Linux leaves on
-# the EFI partition; if there is one, turn the sign-in on and restart once. The agent turns it off
-# again at sign-in. Normal starts keep asking for the PIN. Needs the password stored once with
-# Sysinternals Autologon (Enable); this script then switches the automatic sign-in off.
-$bcAction = New-ScheduledTaskAction -Execute (Get-Command python).Source -Argument "-m cs2mmt autologon boot-check" -WorkingDirectory $Repo
-$bcTrigger = New-ScheduledTaskTrigger -AtStartup
-$bcPrincipal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
-$bcSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
-Register-ScheduledTask -TaskName 'CS2MMT Boot Check' -Action $bcAction -Trigger $bcTrigger -Principal $bcPrincipal -Settings $bcSettings -Force | Out-Null
-Write-Host "  registered 'CS2MMT Boot Check' (at start-up, SYSTEM): automatic sign-in only for job boots"
-python -m cs2mmt autologon disarm
+# The tool no longer touches Windows sign-in on this PC (Sysinternals Autologon broke the owner's
+# Windows Hello PIN twice). Remove the start-up task an earlier version registered.
+schtasks /Query /TN "CS2MMT Boot Check" *> $null
+if ($LASTEXITCODE -eq 0) {
+    schtasks /Delete /TN "CS2MMT Boot Check" /F | Out-Null
+    Write-Host "  removed the old 'CS2MMT Boot Check' start-up task"
+}
 
 Write-Host "5) self-test"
 python -m cs2mmt agent selftest --config $AgentToml

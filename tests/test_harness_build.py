@@ -6,8 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from cs2mmt.agent.windows.build import dotnet_build
-
 ROOT = Path(__file__).resolve().parents[1]
 STUBS = ROOT / "tests" / "harness_stubs"
 
@@ -58,7 +56,10 @@ def test_harness_compiles_against_stubs(tmp_path):
     project = tmp_path / "harness"
     shutil.copytree(ROOT / "harness" / "CS2MMTHarness", project, ignore=shutil.ignore_patterns("bin", "obj"))
     mods = tmp_path / "Mods"
-    result = dotnet_build(project / "CS2MMTHarness.csproj", "Release", {"CS2ManagedPath": str(managed), "CS2LocalModsPath": str(mods)}, timeout_s=600)
-    assert result.ok, result.error_text()
-    assert not [d for d in result.diagnostics if d.kind == "warning"], [d.short() for d in result.diagnostics]
+    r = subprocess.run([DOTNET, "build", str(project / "CS2MMTHarness.csproj"), "-c", "Release", "-nologo",
+                        "-p:CS2ManagedPath=%s" % managed, "-p:CS2LocalModsPath=%s" % mods],
+                       capture_output=True, text=True, timeout=600)
+    out = r.stdout + r.stderr
+    assert r.returncode == 0, out[-4000:]
+    assert ": warning " not in out, [l for l in out.splitlines() if ": warning " in l]
     assert (mods / "CS2MMTHarness" / "CS2MMTHarness.dll").is_file()

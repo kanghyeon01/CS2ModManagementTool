@@ -26,3 +26,8 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 .venv/
+winagent/**/bin/
+!winagent/bin/
+winagent/**/obj/
+winagent/launcher/cs2mmt-agent
+winagent/launcher/*.o

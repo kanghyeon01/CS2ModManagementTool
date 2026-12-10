@@ -36,7 +36,6 @@
 5. **절전**: 평소처럼 쓰셔도 됩니다. 에이전트가 작업하는 동안에는 스스로 절전을 막습니다.
 6. **도구 설치** (PowerShell):
    ```powershell
-   winget install -e --id Python.Python.3.12
    winget install -e --id Git.Git
    winget install -e --id Microsoft.DotNet.SDK.10
    irm https://claude.ai/install.ps1 | iex
@@ -68,9 +67,10 @@
     cd C:\CS2ModManagementTool
     powershell -ExecutionPolicy Bypass -File deploy\windows\install.ps1
     ```
-    스크립트가 `%LOCALAPPDATA%\cs2mmt\secrets.toml`과 `config\agent.toml`을 만들고, 모드를
+    스크립트가 `%LOCALAPPDATA%\cs2mmt\secrets.toml`과 `config\agent.toml`을 만들고, 에이전트
+    (`cs2mmt-agent.exe`, 작업 실행기 `cs2mmt-worker.exe`)를 `%LOCALAPPDATA%\cs2mmt`에 설치하고, 모드를
     `mods\` 아래로 내려받고, 로그온 시 실행되는 예약 작업("CS2MMT Agent")을 등록한 뒤 자체 점검을
-    실행합니다. `agent.toml`에서 컨트롤러 주소, `test_save`, git 작성자를 맞춥니다.
+    실행합니다. 에이전트는 창을 띄우지 않습니다. 기록은 `work\agent.log`에 남습니다. Windows에는 Python이 필요 없습니다. `agent.toml`에서 컨트롤러 주소, `test_save`, git 작성자를 맞춥니다.
 
 ## 3. Claude 인증 (가장 중요한 만료 항목)
 

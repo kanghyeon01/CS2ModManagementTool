@@ -15,9 +15,20 @@
 
 - 메모리는 C가 약 10배 적습니다. 램이 작은 NAS에 유리합니다.
 - CPU는 둘 다 무시할 수준입니다. C는 HTTPS를 위해 매번 curl을 실행하므로 1회당 비용이 오히려 큽니다.
-- 일의 대부분(빌드, 게임 실행, Claude)은 PC에서 다른 프로그램을 **기다리는** 시간입니다. 그래서 PC
-  쪽을 C로 바꿔도 빨라지지 않고, C의 메모리 오류 위험만 늘어납니다. 포럼 HTML 해석, 승인, 디스코드
-  명령처럼 복잡하지만 드물게 도는 기능은 Python에 두었습니다.
+- 포럼 HTML 해석, 승인, 디스코드 명령처럼 복잡하지만 드물게 도는 기능은 NAS의 Python에 두었습니다.
+
+## Windows PC 에이전트 (C + C#)
+
+메인 PC에서는 Python 창이 화면을 가리지 않도록 에이전트를 네이티브 프로그램 두 개로 나눴습니다.
+
+- `cs2mmt-agent.exe` (C, `winagent/launcher`): 로그온 때 예약 작업으로 켜지는 상주 프로그램. 창이 없는
+  GUI 서브시스템 프로그램이라 화면에 아무것도 뜨지 않습니다. 컨트롤러에 작업을 묻고(curl), 작업마다
+  작업 실행기를 창 없이 실행하고, 도구를 업데이트하고(git, 작업 실행기 다시 빌드, 자기 자신 교체),
+  끝나면 PC를 끄거나 리눅스로 재부팅합니다. 메모리 수 MB.
+- `cs2mmt-worker.exe` (C#, `winagent/worker`): 작업 하나를 처리하고 끝납니다. XML·JSON·정규식·git·
+  ModPublisher처럼 C로 짜면 길고 위험한 부분입니다. 게임과 모드가 쓰는 .NET이라 PC에 이미 있습니다.
+- 둘은 `work\claimed-<작업id>.json` 파일로 작업을 넘기고, 작업 실행기가 비정상 종료하면 상주 프로그램이
+  대신 컨트롤러에 실패를 보고합니다.
 - 두 구현이 같은 API를 말하므로, **한쪽 코드에 버그가 있어도 다른 쪽이 PC를 깨웁니다**(서로 다른
   구현에 의한 이중화).
 
@@ -55,7 +66,7 @@ PC agent: 위 4곳 모두에 작업을 묻고, 같은 work_key는 한 번만 실
 | `publish_approved` | 승인 | 승인된 커밋 그대로 빌드·(게임이 바뀌었으면 재시험)·업로드 |
 | `rehearsal` | 매월, `!run rehearsal` | 도구·인증·Steam·푸시 권한·빌드·스모크·ModPublisher 위치 점검, 배포 없음 |
 
-`game_update` 순서 (`cs2mmt/agent/pipeline.py`):
+`game_update` 순서 (`winagent/worker/Agent/Pipeline.cs`):
 1. 사전 점검(dotnet, git, claude, 디스크).
 2. **Steam을 켜기 전에** 현재 빌드의 게임 DLL을 `cache/managed/<빌드>`에 복사합니다.
 3. Steam을 켜고 새 빌드가 설치될 때까지 기다립니다(15분간 변화가 없으면 Steam 재시작, 2시간 제한).

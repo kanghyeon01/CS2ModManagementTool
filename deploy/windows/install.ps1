@@ -3,12 +3,14 @@
     powershell -ExecutionPolicy Bypass -File deploy\windows\install.ps1
 
   What it does:
-    1. checks the tools (Python 3.9+, Git, .NET SDK, Claude Code, ilspycmd) and prints install commands;
+    1. checks the tools (Git, .NET SDK, Claude Code, ilspycmd) and prints install commands;
     2. creates %LOCALAPPDATA%\cs2mmt\secrets.toml (outside the workspace) and config\agent.toml;
-    3. clones the mods into mods\ (from config\mods.toml) if they are missing;
-    4. registers the scheduled task "CS2MMT Agent" that runs at log-on with highest privileges;
-    5. runs the self-test.
-  It does not change BIOS, power, auto-logon or Windows Update settings: docs\SETUP.md explains those.
+    3. installs the agent: cs2mmt-agent.exe (C, no window) and the job worker cs2mmt-worker.exe (C#)
+       into %LOCALAPPDATA%\cs2mmt;
+    4. clones the mods into mods\ (from config\mods.toml) if they are missing;
+    5. registers the scheduled task "CS2MMT Agent" that runs at log-on with highest privileges;
+    6. runs the self-test.
+  It does not change BIOS, power, sign-in or Windows Update settings.
 #>
 $ErrorActionPreference = 'Stop'
 $Repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -22,7 +24,6 @@ function Need($cmd, $hint) {
 
 Write-Host "1) tools"
 $ok = $true
-$ok = (Need 'python' 'winget install -e --id Python.Python.3.12') -and $ok
 $ok = (Need 'git' 'winget install -e --id Git.Git') -and $ok
 $ok = (Need 'dotnet' 'winget install -e --id Microsoft.DotNet.SDK.10') -and $ok
 $ok = (Need 'claude' 'irm https://claude.ai/install.ps1 | iex   (then: claude setup-token)') -and $ok
@@ -45,36 +46,30 @@ if (-not (Test-Path $AgentToml)) {
     Write-Host "  created $AgentToml  -> set the controller URLs, test_save, git author"
 }
 
-Write-Host "3) mods"
-$py = @'
-import sys, subprocess
-from pathlib import Path
-sys.path.insert(0, ".")
-from cs2mmt.common.registry import load_registry
-for m in load_registry(Path("config/mods.toml")).mods:
-    d = Path(m.dir)
-    if (d / ".git").exists():
-        print("  [ok] %s" % d)
-        continue
-    print("  cloning %s -> %s" % (m.repo, d))
-    subprocess.run(["git", "clone", "--branch", m.default_branch, m.repo, str(d)], check=True)
-'@
-# Windows PowerShell 5.1 strips the double quotes from arguments passed to native programs, so
-# `python -c $py` breaks; run the code from a file instead.
-$pyFile = Join-Path $env:TEMP 'cs2mmt-clone-mods.py'
-Set-Content -Path $pyFile -Value $py -Encoding UTF8
-python $pyFile
-$cloneExit = $LASTEXITCODE
-Remove-Item $pyFile -ErrorAction SilentlyContinue
-if ($cloneExit -ne 0) { Write-Host "  cloning the mods failed (see above); fix it and run this script again" -ForegroundColor Yellow }
+Write-Host "3) agent programs"
+$Base = Join-Path $env:LOCALAPPDATA 'cs2mmt'
+$AgentExe = Join-Path $Base 'cs2mmt-agent.exe'
+$WorkerDir = Join-Path $Base 'worker'
+$Worker = Join-Path $WorkerDir 'cs2mmt-worker.exe'
+# Files in use cannot be replaced: stop a running agent first (a job in progress is retried later).
+Stop-ScheduledTask -TaskName 'CS2MMT Agent' -ErrorAction SilentlyContinue
+Get-Process -Name 'cs2mmt-agent', 'cs2mmt-worker' -ErrorAction SilentlyContinue | Stop-Process -Force
+Copy-Item (Join-Path $Repo 'winagent\bin\cs2mmt-agent.exe') $AgentExe -Force
+Write-Host "  [ok] $AgentExe"
+dotnet build (Join-Path $Repo 'winagent\worker\Cs2mmt.Worker.csproj') -c Release -nologo -v:minimal -o $WorkerDir
+if ($LASTEXITCODE -ne 0) { Write-Host "  building the worker failed (see above)" -ForegroundColor Yellow; exit 1 }
+Write-Host "  [ok] $Worker"
 
-Write-Host "4) scheduled task"
-# pythonw: no console window on the desktop; the log is work\agent.log
-$pythonw = Join-Path (Split-Path (Get-Command python).Source) 'pythonw.exe'
-$action = New-ScheduledTaskAction -Execute $pythonw -Argument "-m cs2mmt agent run --config `"$AgentToml`" --mode boot" -WorkingDirectory $Repo
+Write-Host "4) mods"
+& $Worker clone-mods --config $AgentToml
+if ($LASTEXITCODE -ne 0) { Write-Host "  cloning the mods failed (see above); fix it and run this script again" -ForegroundColor Yellow }
+
+Write-Host "5) scheduled task"
+# A GUI-subsystem program: nothing shows on the desktop; the log is work\agent.log
+$action = New-ScheduledTaskAction -Execute $AgentExe -Argument "run --config `"$AgentToml`" --mode boot" -WorkingDirectory $Repo
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Highest
-$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 12) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 5) -StartWhenAvailable
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 5) -StartWhenAvailable
 Register-ScheduledTask -TaskName 'CS2MMT Agent' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 Write-Host "  registered 'CS2MMT Agent' (at log-on of $env:USERNAME, highest privileges)"
 
@@ -86,8 +81,7 @@ if ($LASTEXITCODE -eq 0) {
     Write-Host "  removed the old 'CS2MMT Boot Check' start-up task"
 }
 
-Write-Host "5) self-test"
-python -m cs2mmt agent selftest --config $AgentToml
+Write-Host "6) self-test"
+& $Worker selftest --config $AgentToml
 Write-Host ""
-Write-Host "Next: docs\SETUP.md section 'Windows' (auto-logon, Fast Startup off, Wake-on-LAN, Steam, Paradox login, test save),"
-Write-Host "then a full rehearsal from Discord: !run rehearsal"
+Write-Host "Next: a full rehearsal from Discord: !run rehearsal"

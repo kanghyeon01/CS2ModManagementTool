@@ -24,7 +24,7 @@ __all__ = ["UpdateResult", "repo_root", "self_update", "current_commit", "IMPORT
 log = logging.getLogger("cs2mmt.update")
 
 IMPORT_CHECK = (
-    "import cs2mmt.controller.service, cs2mmt.agent.pipeline, cs2mmt.agent.runner, cs2mmt.agent.linux_switch;"
+    "import cs2mmt.controller.service, cs2mmt.agent.runner, cs2mmt.agent.linux_switch;"
     "from pathlib import Path; from cs2mmt.common.registry import load_registry;"
     "load_registry(Path('config/mods.toml'))"
 )

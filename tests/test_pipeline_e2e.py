@@ -1,7 +1,8 @@
 """The whole PC pipeline on Linux, with stand-ins for the Windows tools.
 
-Real: git (with a bare "GitHub" remote), the controller and its HTTP API, the agent, every
-pipeline step. Fake (small Python scripts): dotnet, claude, ilspycmd, steam.exe, the game
+Real: git (with a bare "GitHub" remote), the controller and its HTTP API, the resident agent
+(winagent/launcher, C, built for Linux) and the job worker (winagent/worker, C#), every pipeline
+step. Fake (small Python scripts): dotnet, claude, ilspycmd, steam.exe, the game
 (Cities2.exe) and ModPublisher.exe. The fake game writes logs and the harness result like the
 real harness does; the fake dotnet fails while the mod uses an API the "new build" removed.
 """
@@ -18,16 +19,54 @@ from pathlib import Path
 
 import pytest
 
-from cs2mmt.agent.client import ControllerRef, Controllers
-from cs2mmt.agent.pipeline import Agent
-from cs2mmt.agent.runner import _drain
-from cs2mmt.agent.state import AgentState
 from cs2mmt.common import publishconfig as pc
 from cs2mmt.common.config import load_config
 from cs2mmt.common.registry import load_registry
 from cs2mmt.controller.service import Controller
 
 ROOT = Path(__file__).resolve().parents[1]
+
+pytestmark = pytest.mark.skipif(not (shutil.which("dotnet") and shutil.which("cc") and shutil.which("curl")),
+                                reason="needs the .NET SDK, a C compiler and curl")
+
+
+@pytest.fixture(scope="session")
+def agent_bins(tmp_path_factory):
+    """The C launcher (POSIX build) and the C# worker, built once for the whole run."""
+    out = tmp_path_factory.mktemp("agent-bin")
+    r = subprocess.run(["make", "-C", str(ROOT / "winagent" / "launcher"), "cs2mmt-agent"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = subprocess.run(["dotnet", "build", str(ROOT / "winagent" / "worker" / "Cs2mmt.Worker.csproj"), "-c", "Release",
+                        "-nologo", "-v:quiet", "-o", str(out / "worker")], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    return {"launcher": ROOT / "winagent" / "launcher" / "cs2mmt-agent", "worker": out / "worker" / "cs2mmt-worker"}
+
+
+class StateFile:
+    """The worker's memory (work/agent-state.json), read the way the worker writes it."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+
+    def _data(self):
+        try:
+            return json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {"done": {}, "seen_items": {}, "sessions": {}, "builds_tested": {}}
+
+    def done(self, key):
+        e = self._data().get("done", {}).get(key)
+        return e if e and e.get("state") == "succeeded" else None
+
+    def unseen(self, ids):
+        seen = self._data().get("seen_items", {})
+        return [i for i in ids if i not in seen]
+
+    def mark_done(self, key, state, summary=""):
+        d = self._data()
+        d.setdefault("done", {})[key] = {"state": state, "at": time.time(), "summary": summary}
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(d), encoding="utf-8")
 TOKEN = "pipeline-test-token-0123456789"
 PY = sys.executable
 
@@ -212,7 +251,7 @@ PUBLISH_XML = """<Publish>
 
 
 @pytest.fixture
-def world(tmp_path, monkeypatch):
+def world(tmp_path, monkeypatch, agent_bins):
     tools = tmp_path / "tools"
     logs = tmp_path / "logs"
     logs.mkdir()
@@ -302,6 +341,7 @@ def world(tmp_path, monkeypatch):
         prompts_dir = "%(root)s/prompts"
         after_job = "stay"
         min_free_gb = 0
+        worker_cmd = ["%(worker)s"]
         [[controllers]]
         id = "nas"
         url = "%(url)s"
@@ -330,15 +370,12 @@ def world(tmp_path, monkeypatch):
         author_name = "CS2MMT Test"
         author_email = "bot@example.com"
     ''') % {"tmp": tmp_path, "ws": ws, "root": ROOT, "url": url, "user": user, "steam": steam, "dotnet": dotnet,
-            "ilspy": ilspy, "claude": claude, "logs": logs, "pub": publisher})
+            "ilspy": ilspy, "claude": claude, "logs": logs, "pub": publisher, "worker": agent_bins["worker"]})
     monkeypatch.setenv("FAKE_STEAM_ROOT", str(steam))
     monkeypatch.setenv("FAKE_STEAM_TARGET", "102")
     monkeypatch.setenv("FAKE_LOG_DIR", str(logs))
-    cfg = load_config(ws / "config" / "agent.toml")
-    clients = Controllers([ControllerRef("nas", url)], TOKEN)
-    agent = Agent(cfg, load_registry(ws / "config" / "mods.toml"), clients, AgentState(ws / "work" / "agent-state.json"),
-                  sleep=lambda s: time.sleep(min(s, 0.2)))
-    yield {"ctl": ctl, "cap": cap, "agent": agent, "origin": origin, "ws": ws, "logs": logs, "user": user, "git": git,
+    monkeypatch.setenv("CS2MMT_MAX_SLEEP", "0.2")
+    yield {"ctl": ctl, "cap": cap, "state": StateFile(ws / "work" / "agent-state.json"), "bins": agent_bins, "origin": origin, "ws": ws, "logs": logs, "user": user, "git": git,
            "monkeypatch": monkeypatch, "tmp": tmp_path}
     ctl.stop()
 
@@ -351,7 +388,13 @@ def origin_file(world, path, ref="main"):
 def run_one(world):
     ctl = world["ctl"]
     ctl.dispatcher.tick()
-    assert _drain(world["agent"], opportunistic=False) == 1
+    before = {j.id for j in ctl.store.jobs(None) if j.state in ("succeeded", "failed", "cancelled")}
+    r = subprocess.run([str(world["bins"]["launcher"]), "run", "--config", str(world["ws"] / "config" / "agent.toml"),
+                        "--mode", "once", "--no-update"], capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, r.stdout + r.stderr
+    after = {j.id for j in ctl.store.jobs(None) if j.state in ("succeeded", "failed", "cancelled")}
+    log = (world["ws"] / "work" / "agent.log").read_text(encoding="utf-8", errors="replace")
+    assert len(after - before) == 1, log[-4000:]
 
 
 def test_game_update_is_fixed_tested_and_published(world):
@@ -396,7 +439,7 @@ def test_game_update_is_fixed_tested_and_published(world):
     # the owner was told
     texts = "\n".join(m["text"] for m in world["cap"].messages)
     assert "게임 업데이트 대응 완료" in texts and "1.0.0 → 1.0.1" in texts and "수정 후 배포 완료" in texts
-    assert world["agent"].state.done("game_update:102")
+    assert world["state"].done("game_update:102")
 
 
 def test_policy_violation_blocks_publishing(world):
@@ -445,7 +488,7 @@ def test_bugfix_waits_for_approval_then_publishes_the_approved_commit(world):
     assert len(calls) == 1 and calls[0]["argv"][0] == "NewVersion"
     assert "speed = 5" in origin_file(world, "Mod.cs")
     assert pc.read_info(origin_file(world, "Properties/PublishConfiguration.xml")).change_log.startswith("1.0.1\n- Fixed airplanes stuck at the gate.")
-    assert world["agent"].state.unseen(["forum:5"]) == []
+    assert world["state"].unseen(["forum:5"]) == []
 
 
 def test_publish_refuses_a_commit_that_changed_after_approval(world):
@@ -502,7 +545,7 @@ def test_paradox_login_problem_is_reported(world):
 
 def test_duplicate_job_from_a_second_controller_is_closed_without_work(world):
     ctl = world["ctl"]
-    world["agent"].state.mark_done("game_update:102", "succeeded", "done earlier")
+    world["state"].mark_done("game_update:102", "succeeded", "done earlier")
     job = ctl._enqueue_game_update({"old_build": "101", "new_build": "102"})
     run_one(world)
     assert ctl.store.get_job(job.id).state == "succeeded"

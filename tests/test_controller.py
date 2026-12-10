@@ -400,29 +400,6 @@ def test_retry_requeues_a_failed_job(ctl):
     assert "그런 실패 작업이 없습니다" in ctl.command("!retry nope")
 
 
-def test_modpublisher_runs_with_dotnet_roll_forward(tmp_path, monkeypatch):
-    from cs2mmt.agent.windows.publish import run_modpublisher
-    from cs2mmt.common.proc import ProcResult
-    seen = {}
-
-    def fake_run(argv, cwd=None, timeout=None, log_file=None, extra_env=None, **kw):
-        seen["env"] = extra_env
-        seen["cwd"] = cwd
-        return ProcResult(argv=list(argv), code=2147516566, stdout="", stderr="", timed_out=False, duration_s=0.1)
-
-    monkeypatch.delenv("DOTNET_ROLL_FORWARD", raising=False)
-    exe = tmp_path / "ModPublisher.exe"
-    exe.write_text("")
-    mod_dir = tmp_path / "MyMod"
-    r = run_modpublisher(exe, "Update", mod_dir / "Properties" / "PublishConfiguration.xml", tmp_path, run=fake_run)
-    assert seen["env"] == {"DOTNET_ROLL_FORWARD": "Major"}
-    # relative Thumbnail paths resolve against the mod's project folder, as with the mod template
-    assert seen["cwd"] == mod_dir
-    run_modpublisher(exe, "Update", mod_dir / "Properties" / "PublishConfiguration.xml", tmp_path, run=fake_run, cwd=tmp_path / "x")
-    assert seen["cwd"] == tmp_path / "x"
-    assert not r.ok and r.kind == "dotnet_missing" and "0x80008096" in r.message
-
-
 def test_republish_queues_an_approved_release_again(ctl):
     assert "승인된 요청이 아닙니다" in ctl.command("!republish ap-none")
     ap = ctl.store.add_approval(kind="publish", title="t", body="b", payload={"mods": [{"id": "RA", "branch": "cs2mmt/x", "commit": "abc"}], "game_build": "1"},

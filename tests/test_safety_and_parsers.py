@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 from cs2mmt.agent.linux_switch import find_entry, parse_efibootmgr, set_next_boot
-from cs2mmt.agent.versionedit import format_changelog, prepare_release, update_game_version_only
 from cs2mmt.common import apidiff, proc
 from cs2mmt.common import publishconfig as pc
 from cs2mmt.common.claude import FIX_DENY, ClaudeRunner, ClaudeTask, mod_session_rules, parse_result_json, render_template
@@ -386,56 +385,6 @@ def test_efibootmgr_parse_and_switch():
         set_next_boot("efibootmgr", "Fedora", fake)
 
 
-# ---------------------------------------------------------------- releases
-def _copy_mod(tmp_path):
-    mod = tmp_path / "RealisticAviation"
-    (mod / "Properties").mkdir(parents=True)
-    (mod / "UI").mkdir()
-    shutil.copy(FIX / "RealisticAviation.PublishConfiguration.xml", mod / "Properties" / "PublishConfiguration.xml")
-    (mod / "UI" / "RealisticAviation.mjs").write_text((FIX / "RealisticAviation.mjs.head").read_text() + "const x = 1;\n")
-    (mod / "README.md").write_text("# RA\n\n- Built and tested on game version **1.6.2f1**.\n- Other line.\n")
-    return mod
-
-
-def test_prepare_release_updates_every_version_place(tmp_path):
-    reg = load_registry(ROOT / "config" / "mods.toml")
-    spec = reg.get("RealisticAviation")
-    mod = _copy_mod(tmp_path)
-    before = (mod / "Properties" / "PublishConfiguration.xml").read_text(encoding="utf-8")
-    edit = prepare_release(mod, spec, ["Updated for game version 1.7.0f1."], ["게임 버전 1.7.0f1에 맞게 수정했습니다."], GameVersion(1, 7, 0, "f1"))
-    assert (edit.old_version, edit.new_version) == ("1.3.0", "1.3.1")
-    assert edit.game_version_value == "1.7.*"
-    info = pc.read_info((mod / "Properties" / "PublishConfiguration.xml").read_text(encoding="utf-8"))
-    assert info.mod_version == "1.3.1" and info.game_version == "1.7.*"
-    assert info.change_log == "1.3.1\n- Updated for game version 1.7.0f1.\n\n1.3.1\n- 게임 버전 1.7.0f1에 맞게 수정했습니다."
-    assert info.long_description == pc.read_info(before).long_description
-    assert " * Version: 1.3.1" in (mod / "UI" / "RealisticAviation.mjs").read_text()
-    assert "Built and tested on game version **1.7.0f1**." in (mod / "README.md").read_text()
-    assert sorted(edit.files_changed) == ["Properties/PublishConfiguration.xml", "README.md", "UI/RealisticAviation.mjs"]
-
-
-def test_game_version_kept_when_still_covered(tmp_path):
-    reg = load_registry(ROOT / "config" / "mods.toml")
-    spec = reg.get("RealisticAviation")
-    mod = _copy_mod(tmp_path)
-    edit = prepare_release(mod, spec, [], [], GameVersion(1, 6, 3, "f1"))
-    assert edit.game_version_value is None
-    assert pc.read_info((mod / "Properties" / "PublishConfiguration.xml").read_text(encoding="utf-8")).game_version == "1.6.*"
-    assert format_changelog("2.0.0", [], []) == "2.0.0\n- Maintenance update.\n\n2.0.0\n- 유지보수 업데이트입니다."
-    mod2 = _copy_mod(tmp_path / "b")
-    assert update_game_version_only(mod2, spec, GameVersion(1, 6, 9)) is None
-    assert update_game_version_only(mod2, spec, GameVersion(1, 8, 0)) == "1.8.*"
-
-
-def test_write_keeps_crlf_and_bom(tmp_path):
-    from cs2mmt.agent.versionedit import read_text, write_text
-
-    p = tmp_path / "f.xml"
-    p.write_bytes(b"\xef\xbb\xbf<a>\r\n<b/>\r\n</a>\r\n")
-    write_text(p, read_text(p).replace("<b/>", "<c/>"))
-    assert p.read_bytes() == b"\xef\xbb\xbf<a>\r\n<c/>\r\n</a>\r\n"
-
-
 def test_triage_session_has_no_tools():
     from cs2mmt.common.claude import ClaudeResult
     from cs2mmt.common.triage import run_triage
@@ -456,61 +405,8 @@ def test_triage_session_has_no_tools():
     assert [c["id"] for c in out] == ["forum:1"]  # an id the session invented is dropped
 
 
-
-def test_subscription_token_is_not_overridden_by_an_inherited_api_key(monkeypatch, tmp_path):
-    # proc.run: None removes an inherited variable
+def test_proc_run_removes_an_inherited_variable(monkeypatch):
     monkeypatch.setenv("CS2MMT_TEST_VAR", "inherited")
     code = "import os; print(os.environ.get('CS2MMT_TEST_VAR', 'gone'), os.environ.get('CS2MMT_SET'))"
     r = proc.run([sys.executable, "-c", code], extra_env={"CS2MMT_TEST_VAR": None, "CS2MMT_SET": "x"})
     assert r.stdout.split() == ["gone", "x"]
-    # the agent's Claude environment drops ANTHROPIC_API_KEY when only the plan token is configured
-    from cs2mmt.agent.pipeline import Agent
-    from cs2mmt.common.config import Config
-
-    class FakeAgent:
-        work_root = tmp_path
-        _run = staticmethod(proc.run)
-
-        def __init__(self, secrets):
-            self.cfg = Config({"secrets": secrets})
-
-    env = Agent.claude(FakeAgent({"claude_oauth_token": "sk-ant-oat01-x"})).env
-    assert env["CLAUDE_CODE_OAUTH_TOKEN"] == "sk-ant-oat01-x"
-    assert env["ANTHROPIC_API_KEY"] is None and env["ANTHROPIC_AUTH_TOKEN"] is None
-    env = Agent.claude(FakeAgent({"anthropic_api_key": "sk-ant-api03-y"})).env
-    assert env == {"ANTHROPIC_API_KEY": "sk-ant-api03-y"}
-
-
-def test_git_commit_without_configured_email_uses_the_repos_last_author(tmp_path, monkeypatch):
-    if shutil.which("git") is None:
-        pytest.skip("git not installed")
-    from cs2mmt.agent.windows.gitops import Git
-
-    # No global or system git identity, like a fresh Windows PC.
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "no-global"))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    for k in ("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL", "EMAIL"):
-        monkeypatch.delenv(k, raising=False)
-    repo = tmp_path / "mod"
-    repo.mkdir()
-    base = ["git", "-C", str(repo)]
-    assert proc.run(base + ["init", "-q"]).ok
-    (repo / "a.txt").write_text("1")
-    assert proc.run(base + ["add", "a.txt"]).ok
-    assert proc.run(base + ["-c", "user.name=Owner", "-c", "user.email=1+owner@users.noreply.github.com", "commit", "-qm", "seed"]).ok
-    (repo / "a.txt").write_text("2")
-    g = Git(repo, author_name="Bot (CS2MMT)")
-    g.commit("bump", ["a.txt"])
-    out = proc.run(base + ["log", "-1", "--format=%an <%ae>|%ce"]).stdout.strip()
-    assert out == "Bot (CS2MMT) <1+owner@users.noreply.github.com>|1+owner@users.noreply.github.com"
-    # a configured e-mail still wins
-    (repo / "a.txt").write_text("3")
-    Git(repo, author_name="Bot", author_email="bot@example.com").commit("again", ["a.txt"])
-    assert proc.run(base + ["log", "-1", "--format=%ae"]).stdout.strip() == "bot@example.com"
-    # leftovers of an interrupted job can be stashed without a global identity too
-    (repo / "a.txt").write_text("dirty")
-    g2 = Git(repo, author_name="Bot (CS2MMT)")
-    assert not g2.is_clean()
-    assert g2._git("stash", "push", "-u", "-m", "leftover", check=False).ok and g2.is_clean()

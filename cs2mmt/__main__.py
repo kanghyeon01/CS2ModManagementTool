@@ -72,12 +72,6 @@ def cmd_agent(args) -> int:
     return main_agent(args.config, "selftest" if args.action == "selftest" else args.mode, no_update=args.no_update)
 
 
-def cmd_autologon(args) -> int:
-    from .agent.jobboot import main as jobboot_main
-
-    return jobboot_main(args.action)
-
-
 def cmd_enqueue(args) -> int:
     from .common.config import load_config
 
@@ -183,10 +177,6 @@ def main(argv: Optional[List[str]] = None) -> int:
     a.add_argument("--check", action="store_true", help="linux-switch: show how Windows would be booted, without rebooting")
     a.add_argument("--no-update", action="store_true", help="run: do not pull the latest tool version first")
     a.set_defaults(func=cmd_agent)
-
-    al = sub.add_parser("autologon", help="Windows: automatic sign-in only for job boots")
-    al.add_argument("action", choices=["boot-check", "disarm", "status"])
-    al.set_defaults(func=cmd_autologon)
 
     e = sub.add_parser("enqueue")
     e.add_argument("kind", help="update | rehearsal | game_update | bugfix | triage")

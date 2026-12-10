@@ -75,9 +75,10 @@ Write-Host "  registered 'CS2MMT Agent' (at log-on of $env:USERNAME, highest pri
 
 # The tool no longer touches Windows sign-in on this PC (Sysinternals Autologon broke the owner's
 # Windows Hello PIN twice). Remove the start-up task an earlier version registered.
-schtasks /Query /TN "CS2MMT Boot Check" *> $null
-if ($LASTEXITCODE -eq 0) {
-    schtasks /Delete /TN "CS2MMT Boot Check" /F | Out-Null
+# (PowerShell cmdlets, not schtasks: with ErrorActionPreference Stop, Windows PowerShell 5.1
+# turns a native program's error output into a terminating error.)
+if (Get-ScheduledTask -TaskName 'CS2MMT Boot Check' -ErrorAction SilentlyContinue) {
+    Unregister-ScheduledTask -TaskName 'CS2MMT Boot Check' -Confirm:$false
     Write-Host "  removed the old 'CS2MMT Boot Check' start-up task"
 }
 

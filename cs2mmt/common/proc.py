@@ -72,7 +72,8 @@ def run(
                     full_env[k] = str(v)
     kwargs: Dict = {}
     if IS_WINDOWS:
-        kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        # The agent runs windowless (pythonw): keep git, dotnet, claude... from opening console windows.
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
     else:
         kwargs["start_new_session"] = True
     start = time.monotonic()

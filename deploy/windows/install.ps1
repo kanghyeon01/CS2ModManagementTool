@@ -69,7 +69,9 @@ Remove-Item $pyFile -ErrorAction SilentlyContinue
 if ($cloneExit -ne 0) { Write-Host "  cloning the mods failed (see above); fix it and run this script again" -ForegroundColor Yellow }
 
 Write-Host "4) scheduled task"
-$action = New-ScheduledTaskAction -Execute (Get-Command python).Source -Argument "-m cs2mmt agent run --config `"$AgentToml`" --mode boot" -WorkingDirectory $Repo
+# pythonw: no console window on the desktop; the log is work\agent.log
+$pythonw = Join-Path (Split-Path (Get-Command python).Source) 'pythonw.exe'
+$action = New-ScheduledTaskAction -Execute $pythonw -Argument "-m cs2mmt agent run --config `"$AgentToml`" --mode boot" -WorkingDirectory $Repo
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Highest
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 12) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 5) -StartWhenAvailable

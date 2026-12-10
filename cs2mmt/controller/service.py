@@ -572,6 +572,11 @@ class Controller:
         now = self.clock()
         kinds = body.get("kinds")
         for job in self.store.jobs(["running"]):
+            if job.kind == "maintenance":
+                # "Keep the PC on" lasts one start of the PC: once the agent starts again the PC
+                # was turned off or restarted, so it is over and must not come back.
+                self.store.transition(job.id, ["running"], "succeeded", finished_at=now, message="ended: the PC was turned off")
+                continue
             if job.host == host and (not kinds or job.kind in kinds):
                 # The agent restarted in the middle of this job (crash or reboot): hand it back.
                 self.store.update_job(job.id, lease_until=now + self.lease_s, attempts=job.attempts + 1, message="resumed by the agent")

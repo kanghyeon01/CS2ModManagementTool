@@ -127,6 +127,10 @@ class Dispatcher:
                 self.notify("PC를 깨우지 못해 작업 %s(%s)를 포기했습니다. 전원·랜선·BIOS의 WoL 설정을 확인해야 합니다." % (job.id, job.kind), level="error")
             return
         if job.state == "running" and job.lease_until and now > job.lease_until + self.lease_grace:
+            if job.kind == "maintenance":
+                # The PC was turned off without !done: that ends it; never wake the PC for it again.
+                self.store.transition(job.id, ["running"], "succeeded", finished_at=now, message="ended: the PC was turned off")
+                return
             attempts = job.attempts + 1
             if attempts < self.max_job_attempts:
                 self.store.transition(job.id, ["running"], "queued", attempts=attempts, not_before=now + self.retry_after,

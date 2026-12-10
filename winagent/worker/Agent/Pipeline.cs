@@ -1175,6 +1175,8 @@ public sealed class JobRun
     /// <summary>Keeps Windows on for a remote session until !done or the time is up.</summary>
     string RunMaintenance()
     {
+        // Lasts one start of the PC: after a restart it is over (the controller ends it too).
+        if (claimed.Resumed) return "PC가 꺼졌다 켜져서 끝났습니다.";
         double hours = Math.Max(0, Text.Num(payload, "hours", 0)); // 0 = until !done
         double? end = hours > 0 ? Text.Now() + hours * 3600 : null;
         a.Clients.Notify("PC가 켜졌습니다. " + (end != null ? $"{hours.ToString("G", CultureInfo.InvariantCulture)}시간 뒤 꺼집니다." : "끌 때는 !done"));

@@ -131,3 +131,25 @@ def test_update_tool_command(ctl, repos, monkeypatch):
     assert "되돌림" in ctl.command("!update_tool")
 
 
+
+
+def test_maintenance_ends_when_the_pc_is_turned_off_without_done(ctl):
+    # The PC was switched off while "kept on": the next start must not bring the session back.
+    ctl.command("!maintenance")
+    ctl.dispatcher.tick()
+    c = client_for(ctl)
+    claimed = c.claim("main-pc")
+    assert claimed.kind == "maintenance"
+    again = c.claim("main-pc")  # the agent starts again after the PC was turned back on
+    assert again is None
+    assert ctl.store.get_job(claimed.id).state == "succeeded"
+    assert "켜 둔 PC가 없습니다" in ctl.command("!done")
+    # turned off and left off: when the lease runs out it simply ends, the PC is not woken again
+    ctl.command("!maintenance")
+    ctl.dispatcher.tick()
+    claimed = c.claim("main-pc")
+    wakes = len(ctl.wakes)
+    ctl.clock.t += 24 * 3600
+    ctl.dispatcher.tick()
+    ctl.dispatcher.tick()
+    assert ctl.store.get_job(claimed.id).state == "succeeded" and len(ctl.wakes) == wakes

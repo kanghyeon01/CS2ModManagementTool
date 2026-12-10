@@ -153,3 +153,15 @@ def test_maintenance_ends_when_the_pc_is_turned_off_without_done(ctl):
     ctl.dispatcher.tick()
     ctl.dispatcher.tick()
     assert ctl.store.get_job(claimed.id).state == "succeeded" and len(ctl.wakes) == wakes
+
+
+def test_a_later_boot_does_not_count_as_woken_for_an_old_keep_on_session(ctl):
+    ctl.command("!maintenance")
+    ctl.dispatcher.tick()
+    c = client_for(ctl)
+    assert c.boot_decision(ctl.clock())["action"] == "windows"  # the start the owner asked for
+    claimed = c.claim("main-pc")
+    # hours later the owner turns the PC off and on again: not a job boot, the session is over
+    ctl.clock.t += 7 * 3600
+    assert c.boot_decision(ctl.clock() - 60)["action"] == "none"
+    assert ctl.store.get_job(claimed.id).state == "succeeded"

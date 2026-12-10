@@ -561,6 +561,11 @@ class Controller:
         boot_time = float(query.get("boot_time") or 0)
         active = self.store.active_job()
         unattended = bool(self.cfg.get("controller.unattended", True)) and not self.dispatcher.owner_home
+        if (active is not None and active.kind == "maintenance" and active.state == "running"
+                and boot_time > float(active.started_at or 0)):
+            # "Keep the PC on" from an earlier start of the PC: that start is over, so is the session.
+            self.store.transition(active.id, ["running"], "succeeded", finished_at=self.clock(), message="ended: the PC was turned off")
+            active = self.store.active_job()
         if active is not None and active.state in ("dispatched", "running"):
             woke_for_it = active.dispatched_at is not None and boot_time >= float(active.dispatched_at) - 300
             if woke_for_it or query.get("force") == "1":

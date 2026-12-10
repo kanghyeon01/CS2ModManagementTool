@@ -592,6 +592,12 @@ static int mode_boot(void) {
         plat_sleep(30);
         n = drain(1, 10);
     }
+    if (n == 0) {
+        /* Nothing was there after all: the PC may be on for the owner, so never shut it down. */
+        LI("no job to take; leaving the PC as it is");
+        if (toml_bool(&CFG, "agent.watch_after_manual_boot", 0)) return watch();
+        return 0;
+    }
     after_jobs();
     return 0;
 }

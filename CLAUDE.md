@@ -26,7 +26,8 @@ APIs, no URLs or long random strings, size limits) before anything ships.
 - Python: standard library only, must run on Python 3.9+ (Synology DSM's Python package), so no
   `tomllib` directly (use `cs2mmt.common.toml_compat`), no `match`, no 3.10+ only APIs.
 - `cs2mmt/controller/`: always-on service (watchers, queue, Wake-on-LAN, Discord bot, approvals,
-  peer redundancy). `cs2mmt/agent/`: the Linux boot switch. `winagent/`: the Windows PC agent, a C launcher
+  peer redundancy). `linuxswitch/`: the Linux boot switch (C, built static to `bin/cs2mmt-linux-switch` with
+  `make -C linuxswitch` and committed). `winagent/`: the Windows PC agent, a C launcher
   (`launcher/`, built to `bin/cs2mmt-agent.exe`, no window) and the C# job worker (`worker/`, tests in
   `worker.tests/`). Rebuild `bin/cs2mmt-agent.exe` with `make -C winagent/launcher win` and commit it.
   `cs2mmt/common/`: shared, pure helpers (most of the unit tests are here).

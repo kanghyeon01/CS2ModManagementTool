@@ -9,7 +9,7 @@ After=network-online.target
 Type=oneshot
 # Pull the latest tool version first (a failure, e.g. no network yet, is ignored).
 ExecStartPre=-/usr/bin/git -C /opt/cs2mmt pull --ff-only -q
-ExecStart=/usr/bin/python3 -m cs2mmt agent linux-switch --config /etc/cs2mmt/agent-linux.toml
+ExecStart=/opt/cs2mmt/linuxswitch/bin/cs2mmt-linux-switch --config /etc/cs2mmt/agent-linux.toml
 WorkingDirectory=/opt/cs2mmt
 TimeoutStartSec=900
 RemainAfterExit=no

@@ -113,13 +113,13 @@ claude setup-token
 ## 5. 메인 PC: Linux (GRUB 멀티부팅)
 
 ```bash
-sudo apt install python3 git efibootmgr ethtool
+sudo apt install git efibootmgr ethtool
 git clone -b main https://github.com/kanghyeon01/CS2ModManagementTool ~/CS2ModManagementTool
 cd ~/CS2ModManagementTool
 sudo sh deploy/linux-pc/install.sh        # 처음엔 /etc/cs2mmt/agent-linux.toml만 만들고 멈춥니다
-sudo nano /etc/cs2mmt/agent-linux.toml    # 컨트롤러 주소, api_token
+sudo vi /etc/cs2mmt/agent-linux.toml      # 컨트롤러 주소, api_token
 sudo sh deploy/linux-pc/install.sh        # 서비스 등록 (몇 번 다시 실행해도 됩니다)
-sudo python3 -m cs2mmt agent linux-switch --check --config /etc/cs2mmt/agent-linux.toml
+sudo /opt/cs2mmt/linuxswitch/bin/cs2mmt-linux-switch --check --config /etc/cs2mmt/agent-linux.toml
 ```
 
 **GRUB이 잡혀 있어도 Windows로 부팅할 수 있습니다.** 마지막 `--check`가 재부팅 없이 어떤 방법을

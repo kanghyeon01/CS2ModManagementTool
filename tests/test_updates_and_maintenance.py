@@ -7,8 +7,6 @@ from pathlib import Path
 import pytest
 
 from cs2mmt import selfupdate
-from cs2mmt.agent.linux_switch import detect_method, grub_default_is_saved, grub_windows_entry, set_next_boot
-from cs2mmt.common import proc
 
 from test_controller import Clock, client_for, make_controller
 
@@ -133,67 +131,3 @@ def test_update_tool_command(ctl, repos, monkeypatch):
     assert "되돌림" in ctl.command("!update_tool")
 
 
-# ---------------------------------------------------------------- boot method detection
-EFI_WITH_WINDOWS = "BootCurrent: 0001\nBoot0001* ubuntu\tHD(1)/File(x)\nBoot0003* Windows Boot Manager\tHD(2)/File(y)\n"
-EFI_WITHOUT = "BootCurrent: 0001\nBoot0001* ubuntu\tHD(1)/File(x)\n"
-GRUB_CFG = """
-menuentry 'Ubuntu' --class ubuntu {
-    linux /vmlinuz
-}
-submenu 'Advanced options for Ubuntu' {
-    menuentry 'Windows inside a submenu' { }
-}
-menuentry 'Windows Boot Manager (on /dev/nvme0n1p1)' --class windows --class os $menuentry_id_option 'osprober-efi-ABCD' {
-    chainloader /EFI/Microsoft/Boot/bootmgfw.efi
-}
-"""
-
-
-def fake(output, ok=True):
-    calls = []
-
-    def run(argv, timeout=None):
-        calls.append(list(argv))
-        return proc.ProcResult(list(argv), 0 if ok else 1, output if argv == ["efibootmgr"] else "", "", False, 0.1)
-
-    run.calls = calls
-    return run
-
-
-def test_detect_prefers_uefi_bootnext(tmp_path):
-    efi = tmp_path / "efi"
-    efi.mkdir()
-    m, t, notes = detect_method(fake(EFI_WITH_WINDOWS), efi_dir=efi, grub_cfgs=[])
-    assert (m, t) == ("efibootmgr", "Windows Boot Manager")
-
-
-def test_detect_falls_back_to_grub(tmp_path):
-    efi = tmp_path / "efi"
-    efi.mkdir()
-    cfg = tmp_path / "grub.cfg"
-    cfg.write_text(GRUB_CFG)
-    default = tmp_path / "default-grub"
-    default.write_text('GRUB_DEFAULT=0\nGRUB_TIMEOUT=5\n')
-    m, t, notes = detect_method(fake(EFI_WITHOUT), efi_dir=efi, grub_cfgs=[cfg], default_grub=default)
-    assert m in ("grub-reboot", "grub2-reboot") and t == "Windows Boot Manager (on /dev/nvme0n1p1)"
-    assert any("GRUB_DEFAULT=saved" in n for n in notes)
-    default.write_text('GRUB_DEFAULT="saved"\n')
-    assert grub_default_is_saved(default) is True
-    _, _, notes = detect_method(fake(EFI_WITHOUT), efi_dir=tmp_path / "no-efi", grub_cfgs=[cfg], default_grub=default)
-    assert any("레거시 BIOS" in n for n in notes) and not any("주의" in n for n in notes)
-    assert grub_windows_entry([cfg]) == "Windows Boot Manager (on /dev/nvme0n1p1)"  # not the one in the submenu
-
-
-def test_detect_gives_a_clear_error(tmp_path):
-    with pytest.raises(RuntimeError) as e:
-        detect_method(fake(EFI_WITHOUT), efi_dir=tmp_path / "none", grub_cfgs=[tmp_path / "missing.cfg"])
-    assert "os-prober" in str(e.value) or "OS_PROBER" in str(e.value)
-
-
-def test_set_next_boot_auto(monkeypatch, tmp_path):
-    import cs2mmt.agent.linux_switch as ls
-
-    monkeypatch.setattr(ls, "detect_method", lambda run: ("efibootmgr", "Windows Boot Manager", []))
-    run = fake(EFI_WITH_WINDOWS)
-    assert set_next_boot("auto", "", run) == "BootNext=0003"
-    assert run.calls[-1] == ["efibootmgr", "--bootnext", "0003"]

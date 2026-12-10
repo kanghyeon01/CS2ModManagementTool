@@ -6,7 +6,6 @@ set -eu
 REPO_DIR=$(cd "$(dirname "$0")/../.." && pwd)
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "missing: $1 ($2)"; exit 1; }; }
-need python3 "apt install python3"
 need efibootmgr "apt install efibootmgr (UEFI one-time boot)"
 
 if [ "$REPO_DIR" != /opt/cs2mmt ]; then
@@ -23,8 +22,9 @@ if [ ! -f /etc/cs2mmt/agent-linux.toml ]; then
     exit 0
 fi
 
-echo "UEFI boot entries (the Windows one must match [linux] target):"
-efibootmgr | grep -E '^Boot[0-9A-F]{4}' || true
+chmod 755 /opt/cs2mmt/linuxswitch/bin/cs2mmt-linux-switch
+echo "How Windows will be booted (nothing is rebooted now):"
+/opt/cs2mmt/linuxswitch/bin/cs2mmt-linux-switch --check --config /etc/cs2mmt/agent-linux.toml || true
 
 install -m 644 /opt/cs2mmt/deploy/linux-pc/cs2mmt-boot-switch.service /etc/systemd/system/
 install -m 644 /opt/cs2mmt/deploy/linux-pc/cs2mmt-boot-switch-watch.service /etc/systemd/system/

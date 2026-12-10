@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import json
 import sys
 from pathlib import Path
@@ -54,19 +55,10 @@ def cmd_controller(args) -> int:
 
 def cmd_agent(args) -> int:
     if args.action == "linux-switch":
-        from .common.config import load_config
-        from .common.log import setup_logging
-        from .agent.linux_switch import run_boot_switch
+        from .agent.linux_switch import binary_path
 
-        cfg = load_config(Path(args.config))
-        setup_logging(None, str(cfg.get("linux.log_level", "INFO")), cfg.secrets())
-        if args.check:
-            from .agent.linux_switch import describe
-
-            print(describe(cfg))
-            return 0
-        print(run_boot_switch(cfg, watch=args.watch))
-        return 0
+        argv = [str(binary_path()), "--config", args.config] + (["--watch"] if args.watch else []) + (["--check"] if args.check else [])
+        os.execv(argv[0], argv)
     from .agent.runner import main_agent
 
     return main_agent(args.config, "selftest" if args.action == "selftest" else args.mode, no_update=args.no_update)

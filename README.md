@@ -46,7 +46,7 @@ Cities: Skylines II가 업데이트되어 모드가 깨지면, **사람 없이**
 | `cs2mmt/controller/` | Python 3.9+ (표준 라이브러리만) | 전체 기능: 포럼·GitHub 감시, 작업 큐, 승인, 디스코드 봇 명령, 보고, 이중화 |
 | `winagent/launcher/` | C | Windows PC 상주 에이전트 `cs2mmt-agent.exe`: 창 없이 작업을 받아 오고, 도구를 업데이트하고, 끝나면 PC를 끔 |
 | `winagent/worker/` | C# | 작업 실행기 `cs2mmt-worker.exe`: 빌드, Claude 수정, 게임 시험, 배포 |
-| `cs2mmt/agent/` | Python | 리눅스 부팅 전환(데비안에서 Windows로) |
+| `linuxswitch/` | C | 리눅스 부팅 전환 `cs2mmt-linux-switch`: 작업 때문에 켜진 부팅이면 데비안에서 Windows로 한 번 재부팅 |
 | `harness/CS2MMTHarness/` | C# (게임 모드) | 스모크 테스트용 모드. 시험 때만 설치되고 배포되지 않음 |
 | `prompts/` | — | Claude에게 주는 작업 지시문 |
 | `config/mods.toml` | — | 관리할 모드 목록. **모드 추가 = 표 하나 추가** |

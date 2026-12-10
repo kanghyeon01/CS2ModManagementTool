@@ -10,7 +10,6 @@ from pathlib import Path
 
 import pytest
 
-from cs2mmt.agent.linux_switch import find_entry, parse_efibootmgr, set_next_boot
 from cs2mmt.common import apidiff, proc
 from cs2mmt.common import publishconfig as pc
 from cs2mmt.common.claude import FIX_DENY, ClaudeRunner, ClaudeTask, mod_session_rules, parse_result_json, render_template
@@ -355,34 +354,6 @@ def test_api_diff_finds_relevant_types(tmp_path):
     summary = apidiff.write_report(rep, tmp_path / "out", "100", "101", old, new)
     text = summary.read_text()
     assert "AircraftNavigationSystem.cs" in text and (tmp_path / "out" / "changed-files.txt").read_text().count("\n") == 4
-
-
-# ---------------------------------------------------------------- Linux boot switch
-EFI = """BootCurrent: 0001
-Timeout: 1 seconds
-BootOrder: 0001,0003,0000
-Boot0000* UEFI OS	HD(1,GPT,abc,0x800,0x100000)/File(\\EFI\\BOOT\\BOOTX64.EFI)
-Boot0001* ubuntu	HD(1,GPT,abc,0x800,0x100000)/File(\\EFI\\ubuntu\\shimx64.efi)
-Boot0003* Windows Boot Manager	HD(2,GPT,def,0x1000,0x32000)/File(\\EFI\\Microsoft\\Boot\\bootmgfw.efi)57494e444f5753
-"""
-
-
-def test_efibootmgr_parse_and_switch():
-    current, entries = parse_efibootmgr(EFI)
-    assert current == "0001"
-    assert ("0003", "Windows Boot Manager") in entries and ("0001", "ubuntu") in entries
-    assert find_entry(entries, "windows boot manager") == "0003"
-    calls = []
-
-    def fake(argv, timeout=None):
-        calls.append(list(argv))
-        return proc.ProcResult(list(argv), 0, EFI if argv == ["efibootmgr"] else "", "", False, 0.1)
-
-    assert set_next_boot("efibootmgr", "Windows Boot Manager", fake) == "BootNext=0003"
-    assert calls[-1] == ["efibootmgr", "--bootnext", "0003"]
-    assert set_next_boot("grub-reboot", "Windows Boot Manager (on /dev/nvme0n1p1)", fake).startswith("grub-reboot")
-    with pytest.raises(RuntimeError):
-        set_next_boot("efibootmgr", "Fedora", fake)
 
 
 def test_triage_session_has_no_tools():

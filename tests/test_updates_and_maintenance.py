@@ -93,7 +93,7 @@ def test_maintenance_wakes_even_when_paused_and_done_ends_it(ctl):
     ctl._enqueue_game_update({"old_build": "1", "new_build": "2"})
     reply = ctl.command("!maintenance 3")
     assert "3시간 뒤" in reply
-    assert "이미 예약" in ctl.command("!maintenance")
+    assert "이미 켜는 중" in ctl.command("!maintenance")
     job = next(j for j in ctl.store.jobs(["queued"]) if j.kind == "maintenance")
     assert job.priority == 1 and job.payload["hours"] == 3.0
     ctl.dispatcher.tick()
@@ -102,19 +102,19 @@ def test_maintenance_wakes_even_when_paused_and_done_ends_it(ctl):
     claimed = c.claim("main-pc")
     assert claimed.kind == "maintenance"
     assert c.heartbeat(claimed, "maintenance") is False
-    assert "끝냅니다" in ctl.command("!done")
+    assert "PC를 끕니다" in ctl.command("!done")
     assert c.heartbeat(claimed, "maintenance") is True
-    c.complete(claimed, "succeeded", {}, "원격 점검을 마쳤습니다")
-    assert "진행 중인 원격 점검이 없습니다" in ctl.command("!done")
-    assert ctl.command("!maintenance x").startswith("사용법")
+    c.complete(claimed, "succeeded", {}, "PC를 끕니다 (!done).")
+    assert "켜 둔 PC가 없습니다" in ctl.command("!done")
+    assert "사용법" in ctl.command("!maintenance x")
 
 
 def test_done_before_the_pc_is_up_and_clear(ctl):
     reply = ctl.command("!maintenance")
-    assert "시간 제한 없음" in reply  # no limit unless a time is given
+    assert "!done" in reply and "시간 뒤" not in reply  # no limit unless a time is given
     job = next(j for j in ctl.store.jobs(["queued"]) if j.kind == "maintenance")
     assert job.payload["hours"] == 0.0
-    assert ctl.command("!maintenance 0").startswith("사용법") or "이미 예약" in ctl.command("!maintenance 0")
+    assert "사용법" in ctl.command("!maintenance 0")
     assert "취소" in ctl.command("!done")
     ctl._enqueue_game_update({"old_build": "1", "new_build": "2"})
     ctl.store.enqueue("rehearsal", {"work_key": "r"})

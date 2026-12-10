@@ -516,7 +516,7 @@ def test_maintenance_keeps_windows_on_until_time_is_up(world):
     done = ctl.store.get_job(job.id)
     assert done.state == "succeeded"
     texts = "\n".join(m["text"] for m in world["cap"].messages)
-    assert "원격 접속" in texts and "시간이 끝나" in texts
+    assert "PC가 켜졌습니다" in texts and "시간 뒤 꺼집니다" in texts
 
 
 def test_maintenance_ends_on_done(world):

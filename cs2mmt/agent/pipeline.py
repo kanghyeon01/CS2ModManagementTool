@@ -1016,8 +1016,7 @@ class JobRun:
 
         hours = max(0.0, float(self.payload.get("hours", 0) or 0))  # 0 = no time limit, until !done
         end = time.time() + hours * 3600 if hours > 0 else None
-        self.a.clients.notify("PC가 Windows로 켜졌습니다 (%s). 원격 접속하시면 됩니다.\n끝나면 디스코드에 !done%s"
-                              % (self.a.host_id, (" — 안 하시면 %d분 뒤 자동으로 꺼집니다." % int(hours * 60)) if end else " (시간 제한 없음)"))
+        self.a.clients.notify("PC가 켜졌습니다. %s" % (("%g시간 뒤 꺼집니다." % hours) if end else "끌 때는 !done"))
         power.prevent_sleep()
         try:
             while True:
@@ -1031,10 +1030,10 @@ class JobRun:
                 self.stage("maintenance", "남은 시간 %d분" % int(left // 60))
                 self.a._sleep(min(60.0, left))
         except Cancelled:
-            return "원격 점검을 마쳤습니다 (!done). PC를 끕니다."
+            return "PC를 끕니다 (!done)."
         finally:
             power.allow_sleep()
-        return "원격 점검 시간이 끝나 PC를 끕니다."
+        return "정한 시간이 지나 PC를 끕니다."
 
     def run_rehearsal(self) -> str:
         checks: List[Tuple[str, bool, str]] = []

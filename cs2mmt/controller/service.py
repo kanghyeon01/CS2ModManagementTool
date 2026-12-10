@@ -45,7 +45,7 @@ KIND_LABELS = {
     "publish_approved": "승인된 배포",
     "rehearsal": "점검 리허설",
     "triage": "새 글 분류",
-    "maintenance": "원격 점검 모드",
+    "maintenance": "PC 켜 두기",
 }
 
 
@@ -105,60 +105,56 @@ class _Periodic:
 
 # Discord commands: (name, usage, one-line summary for !help, details for !<name> --help).
 COMMANDS = [
-    ("status", "!status", "상태 보기",
-     "지금 상태를 보여 줍니다: 게임 빌드, 모드가 마지막으로 확인된 빌드, 대기·진행 중인 작업, 승인 대기, "
-     "일시정지 여부, 가장 가까운 만료일.\n작업에는 영향이 없어 아무 때나 써도 됩니다."),
+    ("status", "!status", "상태",
+     "게임 빌드, 진행 중인 작업, 승인 대기, 만료 예정을 봅니다."),
     ("jobs", "!jobs", "최근 작업 10개",
-     "최근 작업 10개를 작업 id, 종류, 상태와 함께 보여 줍니다.\n!cancel, !retry에 쓰는 작업 id를 여기서 확인합니다."),
-    ("approve", "!approve <승인id>", "승인 (✅ 반응과 같음)",
-     "승인 요청을 승인합니다. 승인 메시지에서 ✅ 반응을 누르는 것과 같습니다.\n예: !approve ap-1203-d0b821"),
-    ("reject", "!reject <승인id>", "거절 (❌ 반응과 같음)",
-     "승인 요청을 거절합니다. 변경은 GitHub 브랜치에만 남고 배포하지 않습니다. ❌ 반응을 누르는 것과 같습니다.\n"
-     "예: !reject ap-1203-d0b821"),
-    ("maintenance", "!maintenance [시간]", "PC를 켜서 Windows로 켜 두기 (원격 접속용)",
-     "PC를 켜서 Windows로 부팅하고, 원격 접속(Jump Desktop 등)할 수 있게 켜 둡니다. 켜지면 알려 드립니다.\n"
-     "  시간: 켜 둘 시간(시간 단위). 생략하면 시간 제한 없이 !done 할 때까지 켜 둡니다.\n"
-     "예: !maintenance       !done 할 때까지\n    !maintenance 3     3시간 뒤 자동으로 끄기\n    !maintenance 0.5   30분 뒤 자동으로 끄기\n"
-     "끝낼 때는 !done.\n켜져 있는 동안 다른 대기 작업은 하지 않습니다."),
-    ("done", "!done", "원격 점검 끝내기 (PC 끄기)",
-     "!maintenance로 켜 둔 PC를 끕니다. 아직 켜지기 전이면 예약을 취소합니다."),
+     "작업 id는 !cancel, !retry에 씁니다."),
+    ("approve", "!approve <승인id>", "승인",
+     "승인 메시지에 ✅를 누르는 것과 같습니다.\n\n예:\n  !approve ap-1203-d0b821"),
+    ("reject", "!reject <승인id>", "거절",
+     "❌를 누르는 것과 같습니다. 변경은 GitHub 브랜치에만 남습니다.\n\n예:\n  !reject ap-1203-d0b821"),
+    ("maintenance", "!maintenance [시간]", "PC 켜 두기",
+     "PC를 Windows로 켜 둡니다. 끄려면 !done.\n\n"
+     "  시간  이만큼(시간 단위) 지나면 끕니다. 없으면 !done 까지.\n\n"
+     "예:\n  !maintenance\n  !maintenance 3"),
+    ("done", "!done", "PC 끄기",
+     "!maintenance 를 끝냅니다. 아직 안 켜졌으면 취소합니다."),
     ("pause", "!pause", "자동 작업 멈춤",
-     "PC를 깨워 하는 자동 작업을 멈춥니다. Steam·포럼 감시와 알림은 계속합니다. 다시 시작은 !resume."),
-    ("resume", "!resume", "자동 작업 재개", "!pause로 멈춘 자동 작업을 다시 시작합니다."),
-    ("home", "!home on|off", "집에 있음 모드",
-     "on: 집에 있음 모드. PC를 깨우지 않고 작업을 쌓아 둡니다 (PC를 직접 쓰실 때).\n"
-     "off: 다시 자동으로 PC를 깨웁니다."),
+     "감시와 알림은 계속합니다. 다시 시작: !resume"),
+    ("resume", "!resume", "자동 작업 재개", ""),
+    ("home", "!home on|off", "PC 깨우지 않기",
+     "  on   작업을 쌓아만 둡니다.\n  off  다시 PC를 깨웁니다."),
     ("run", "!run update|rehearsal|check", "수동 실행",
-     "  update: 게임 업데이트 대응을 지금 실행 (고칠 게 없으면 변경 없이 끝남)\n"
-     "  rehearsal: 배포 없이 전체 과정을 시험\n"
-     "  check: Steam·포럼·GitHub를 지금 바로 확인\n예: !run rehearsal"),
+     "  update     게임 업데이트 대응\n  rehearsal  배포 없이 전체 과정 시험\n  check      Steam·포럼·GitHub 바로 확인"),
     ("cancel", "!cancel <작업id>", "작업 취소",
-     "대기 중인 작업은 바로 취소하고, 진행 중인 작업은 PC가 다음 보고 때 멈춥니다.\n"
-     "작업 id는 !status나 !jobs에서 확인합니다. 예: !cancel gameupda-20261202-4b6ffa"),
-    ("clear", "!clear", "대기 중인 작업 모두 취소",
-     "대기 중인 작업을 모두 취소합니다. 진행 중인 작업은 그대로 두니 !cancel을 쓰세요."),
-    ("retry", "!retry [작업id 또는 승인id]", "실패한 작업 다시 실행",
-     "실패한 작업을 같은 내용으로 다시 실행합니다. 생략하면 가장 최근에 실패한 작업입니다.\n"
-     "대상: 배포, 게임 업데이트 대응, 리허설, 버그 수정. 예: !retry ap-1203-d0b821"),
-    ("republish", "!republish <승인id>", "승인된 배포 다시 업로드",
-     "이미 승인된 배포를 Paradox Mods에 다시 올립니다 (페이지 복구용). 승인된 커밋 그대로 올립니다.\n"
-     "예: !republish ap-1203-d0b821"),
-    ("update_tool", "!update_tool", "모든 기기의 도구를 GitHub 최신으로",
-     "NAS·서버의 도구를 GitHub main의 최신으로 바꾸고 다시 시작합니다 (실패하면 자동으로 되돌림).\n"
-     "PC 에이전트는 다음에 켜질 때 스스로 업데이트합니다."),
-    ("help", "!help [명령]", "이 도움말",
-     "명령 목록을 보여 줍니다. 명령 이름을 붙이면 그 명령의 자세한 사용법을 보여 줍니다.\n"
-     "예: !help maintenance  (!maintenance --help 와 같음)"),
+     "진행 중인 작업은 PC가 다음에 보고할 때 멈춥니다.\n\n예:\n  !cancel gameupda-20261202-4b6ffa"),
+    ("clear", "!clear", "대기 작업 모두 취소",
+     "진행 중인 작업은 !cancel 로 멈춥니다."),
+    ("retry", "!retry [작업id|승인id]", "실패한 작업 다시 실행",
+     "id가 없으면 가장 최근에 실패한 작업을 다시 실행합니다.\n\n예:\n  !retry\n  !retry ap-1203-d0b821"),
+    ("republish", "!republish <승인id>", "승인된 배포 다시 올리기",
+     "같은 커밋을 Paradox Mods에 다시 올립니다.\n\n예:\n  !republish ap-1203-d0b821"),
+    ("update_tool", "!update_tool", "도구 업데이트",
+     "NAS·서버를 GitHub main 최신으로 바꿉니다. 문제가 있으면 되돌립니다. PC는 다음에 켜질 때 받습니다."),
+    ("help", "!help [명령]", "도움말",
+     "예:\n  !help maintenance   (= !maintenance --help)"),
 ]
 _COMMAND_INFO = {c[0]: c for c in COMMANDS}
 
 
+def _display_width(text: str) -> int:
+    """Columns in a monospace font: Hangul and other wide characters take two."""
+    import unicodedata
+
+    return sum(2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1 for ch in text)
+
+
 def command_list_text() -> str:
-    lines = ["명령어 (이 채널에 입력)"]
-    lines += ["%s  %s" % (usage, summary) for _name, usage, summary, _detail in COMMANDS]
+    width = max(_display_width(usage) for _n, usage, _s, _d in COMMANDS)
+    lines = ["%s%s  %s" % (usage, " " * (width - _display_width(usage)), summary) for _name, usage, summary, _detail in COMMANDS]
     lines.append("")
-    lines.append("자세한 사용법: !<명령> --help  (예: !maintenance --help)")
-    return "\n".join(lines)
+    lines.append("자세히: !<명령> --help")
+    return "```\n%s\n```" % "\n".join(lines)
 
 
 def command_help_text(name: str) -> str:
@@ -166,7 +162,8 @@ def command_help_text(name: str) -> str:
     if info is None:
         return "알 수 없는 명령입니다: %s\n명령 목록은 !help" % name
     _n, usage, summary, detail = info
-    return "사용법: %s\n%s\n\n%s" % (usage, summary, detail)
+    body = "사용법: %s\n\n%s" % (usage, detail or summary)
+    return "```\n%s\n```" % body
 
 
 class Controller:
@@ -892,10 +889,10 @@ class Controller:
                     return command_help_text("maintenance")
             open_jobs = [j for j in self.store.jobs(["queued", "dispatched", "running"]) if j.kind == "maintenance"]
             if open_jobs:
-                return "원격 점검 모드가 이미 예약되어 있습니다 (%s, %s)." % (open_jobs[0].id, open_jobs[0].state)
+                return "이미 켜는 중입니다."
             job = self.store.enqueue("maintenance", {"hours": hours, "work_key": "maintenance:%d" % int(self.clock())}, priority=1)
-            until = ("%g시간 뒤 또는 !done 하면 꺼집니다." % hours) if hours > 0 else "!done 할 때까지 켜 둡니다 (시간 제한 없음)."
-            return ("PC를 깨워 Windows로 켭니다 (%s). 켜지면 알려 드립니다.\n%s 그 사이 다른 대기 작업은 하지 않습니다." % (job.id, until))
+            until = ("%g시간 뒤 꺼집니다." % hours) if hours > 0 else "끌 때는 !done"
+            return "PC를 켭니다. %s" % until
         if cmd == "done":
             for job in self.store.jobs(["queued", "dispatched", "running"]):
                 if job.kind != "maintenance":
@@ -904,10 +901,10 @@ class Controller:
                     payload = dict(job.payload)
                     payload["_cancel"] = True
                     self.store.update_job(job.id, payload=payload)
-                    return "원격 점검을 끝냅니다. PC가 1분 안에 종료 절차를 시작합니다."
+                    return "PC를 끕니다."
                 self.store.transition(job.id, ["queued", "dispatched"], "cancelled", finished_at=self.clock(), message="!done")
-                return "아직 켜지기 전이라 원격 점검 예약을 취소했습니다."
-            return "진행 중인 원격 점검이 없습니다."
+                return "취소했습니다."
+            return "켜 둔 PC가 없습니다."
         if cmd == "clear":
             n = 0
             for job in self.store.jobs(["queued", "dispatched"], limit=200):

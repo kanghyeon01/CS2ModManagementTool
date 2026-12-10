@@ -250,7 +250,7 @@ def test_discord_commands(ctl):
     assert any(j.kind == "rehearsal" for j in ctl.store.jobs(["queued"]))
     status = ctl.command("!status")
     assert "CS2 모드 관리 — nas" in status and "대기 작업" in status
-    assert "명령어" in ctl.command("!help") and "!status" in ctl.command("!help")
+    assert "!status" in ctl.command("!help") and "--help" in ctl.command("!help")
     assert "알 수 없는" in ctl.command("!nonsense")
     assert ctl.command("/status") == ""  # only "!" commands exist
     assert "!resume" in ctl.command("!pause")
@@ -439,12 +439,12 @@ def test_republish_queues_an_approved_release_again(ctl):
 
 def test_linux_style_command_help(ctl):
     listing = ctl.command("!help")
-    assert "!maintenance [시간]" in listing and "!maintenance --help" in listing
+    assert "!maintenance [시간]" in listing and "!<명령> --help" in listing
     detail = ctl.command("!maintenance --help")
-    assert detail.startswith("사용법: !maintenance [시간]") and "!done" in detail
+    assert "사용법: !maintenance [시간]" in detail and "!done" in detail
     assert ctl.command("!maintenance -h") == detail == ctl.command("!help maintenance") == ctl.command("!help !maintenance")
     assert not ctl.store.jobs(["queued"])  # --help never runs the command
-    assert ctl.command("!cancel").startswith("사용법: !cancel <작업id>")  # missing argument -> usage
-    assert ctl.command("!run").startswith("사용법: !run update|rehearsal|check")
+    assert "사용법: !cancel <작업id>" in ctl.command("!cancel")  # missing argument -> usage
+    assert "사용법: !run update|rehearsal|check" in ctl.command("!run")
     assert "알 수 없는 명령" in ctl.command("!help nope")
     assert ctl.command("!nope --help").startswith("알 수 없는 명령")

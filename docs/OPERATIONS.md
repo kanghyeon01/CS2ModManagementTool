@@ -18,7 +18,7 @@
 | `!run check` | Steam·포럼·GitHub를 지금 바로 확인 |
 | `!cancel <작업id>` | 진행 중인 작업 취소 (PC가 다음 보고 때 멈춤) |
 | `!clear` | 대기 중인 작업 모두 취소 (시험할 때 편합니다) |
-| `!maintenance [시간]` | PC를 깨워 Windows로 켜 둠 (기본 2시간, 최대 12시간). `!pause`·집에 있음 모드여도 동작 |
+| `!maintenance [시간]` | PC를 깨워 Windows로 켜 둠 (기본: `!done` 할 때까지, 시간을 주면 그 뒤 자동 종료). `!pause`·집에 있음 모드여도 동작 |
 | `!done` | 원격 점검 끝 → PC 종료 (켜지기 전이면 예약 취소) |
 | `!update_tool` | NAS·서버의 도구를 GitHub `main` 최신으로 (검사 실패 시 자동 되돌림) |
 | `!retry [작업id 또는 승인id]` | 실패한 작업을 같은 내용으로 다시 실행 (생략하면 가장 최근 것) |

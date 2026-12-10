@@ -92,7 +92,7 @@ def test_maintenance_wakes_even_when_paused_and_done_ends_it(ctl):
     ctl.command("!pause")
     ctl._enqueue_game_update({"old_build": "1", "new_build": "2"})
     reply = ctl.command("!maintenance 3")
-    assert "3.0시간" in reply
+    assert "3시간 뒤" in reply
     assert "이미 예약" in ctl.command("!maintenance")
     job = next(j for j in ctl.store.jobs(["queued"]) if j.kind == "maintenance")
     assert job.priority == 1 and job.payload["hours"] == 3.0
@@ -110,7 +110,11 @@ def test_maintenance_wakes_even_when_paused_and_done_ends_it(ctl):
 
 
 def test_done_before_the_pc_is_up_and_clear(ctl):
-    ctl.command("!maintenance")
+    reply = ctl.command("!maintenance")
+    assert "시간 제한 없음" in reply  # no limit unless a time is given
+    job = next(j for j in ctl.store.jobs(["queued"]) if j.kind == "maintenance")
+    assert job.payload["hours"] == 0.0
+    assert ctl.command("!maintenance 0").startswith("사용법") or "이미 예약" in ctl.command("!maintenance 0")
     assert "취소" in ctl.command("!done")
     ctl._enqueue_game_update({"old_build": "1", "new_build": "2"})
     ctl.store.enqueue("rehearsal", {"work_key": "r"})

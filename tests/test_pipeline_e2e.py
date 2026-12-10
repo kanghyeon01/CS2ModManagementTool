@@ -525,3 +525,11 @@ def test_maintenance_ends_on_done(world):
     run_one(world)
     done = ctl.store.get_job(job.id)
     assert done.state == "succeeded" and "!done" in (done.message or "")
+
+
+def test_maintenance_without_time_limit_ends_on_done(world):
+    ctl = world["ctl"]
+    job = ctl.store.enqueue("maintenance", {"hours": 0, "_cancel": True, "work_key": "maintenance:3"}, priority=1)
+    run_one(world)
+    done = ctl.store.get_job(job.id)
+    assert done.state == "succeeded" and "!done" in (done.message or "")

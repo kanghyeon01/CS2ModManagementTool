@@ -1014,13 +1014,17 @@ class JobRun:
         """Keeps Windows on for a remote session (e.g. Jump Desktop) until !done or the time is up."""
         from .windows import power
 
-        hours = max(0.0, float(self.payload.get("hours", 2)))
-        end = time.time() + hours * 3600
-        self.a.clients.notify("PC가 Windows로 켜졌습니다 (%s). 원격 접속하시면 됩니다.\n끝나면 디스코드에 !done — 안 하시면 %d분 뒤 자동으로 꺼집니다."
-                              % (self.a.host_id, int(hours * 60)))
+        hours = max(0.0, float(self.payload.get("hours", 0) or 0))  # 0 = no time limit, until !done
+        end = time.time() + hours * 3600 if hours > 0 else None
+        self.a.clients.notify("PC가 Windows로 켜졌습니다 (%s). 원격 접속하시면 됩니다.\n끝나면 디스코드에 !done%s"
+                              % (self.a.host_id, (" — 안 하시면 %d분 뒤 자동으로 꺼집니다." % int(hours * 60)) if end else " (시간 제한 없음)"))
         power.prevent_sleep()
         try:
             while True:
+                if end is None:
+                    self.stage("maintenance", "!done 대기 중")
+                    self.a._sleep(60.0)
+                    continue
                 left = end - time.time()
                 if left <= 0:
                     break

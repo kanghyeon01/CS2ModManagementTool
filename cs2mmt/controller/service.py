@@ -117,9 +117,9 @@ COMMANDS = [
      "예: !reject ap-1203-d0b821"),
     ("maintenance", "!maintenance [시간]", "PC를 켜서 Windows로 켜 두기 (원격 접속용)",
      "PC를 켜서 Windows로 부팅하고, 원격 접속(Jump Desktop 등)할 수 있게 켜 둡니다. 켜지면 알려 드립니다.\n"
-     "  시간: 켜 둘 시간, 시간 단위로 0.1~12 (기본 2)\n"
-     "예: !maintenance       2시간\n    !maintenance 3     3시간\n    !maintenance 0.5   30분\n"
-     "끝낼 때는 !done. 안 하면 시간이 지나 자동으로 꺼집니다.\n켜져 있는 동안 다른 대기 작업은 하지 않습니다."),
+     "  시간: 켜 둘 시간(시간 단위). 생략하면 시간 제한 없이 !done 할 때까지 켜 둡니다.\n"
+     "예: !maintenance       !done 할 때까지\n    !maintenance 3     3시간 뒤 자동으로 끄기\n    !maintenance 0.5   30분 뒤 자동으로 끄기\n"
+     "끝낼 때는 !done.\n켜져 있는 동안 다른 대기 작업은 하지 않습니다."),
     ("done", "!done", "원격 점검 끝내기 (PC 끄기)",
      "!maintenance로 켜 둔 PC를 끕니다. 아직 켜지기 전이면 예약을 취소합니다."),
     ("pause", "!pause", "자동 작업 멈춤",
@@ -882,18 +882,20 @@ class Controller:
                         t.next_at = 0
                 return "지금 바로 Steam·포럼·GitHub를 확인합니다."
         if cmd == "maintenance":
-            hours = 2.0
+            hours = 0.0  # no time limit: on until !done
             if args:
                 try:
-                    hours = max(0.1, min(12.0, float(args[0])))
+                    hours = float(args[0])
                 except ValueError:
-                    return "사용법: !maintenance [시간], 예: !maintenance 3"
+                    return command_help_text("maintenance")
+                if hours <= 0:
+                    return command_help_text("maintenance")
             open_jobs = [j for j in self.store.jobs(["queued", "dispatched", "running"]) if j.kind == "maintenance"]
             if open_jobs:
                 return "원격 점검 모드가 이미 예약되어 있습니다 (%s, %s)." % (open_jobs[0].id, open_jobs[0].state)
             job = self.store.enqueue("maintenance", {"hours": hours, "work_key": "maintenance:%d" % int(self.clock())}, priority=1)
-            return ("PC를 깨워 Windows로 켭니다 (%s). 켜지면 알려 드립니다.\n"
-                    "%.1f시간 뒤 또는 !done 하면 꺼집니다. 그 사이 다른 대기 작업은 하지 않습니다." % (job.id, hours))
+            until = ("%g시간 뒤 또는 !done 하면 꺼집니다." % hours) if hours > 0 else "!done 할 때까지 켜 둡니다 (시간 제한 없음)."
+            return ("PC를 깨워 Windows로 켭니다 (%s). 켜지면 알려 드립니다.\n%s 그 사이 다른 대기 작업은 하지 않습니다." % (job.id, until))
         if cmd == "done":
             for job in self.store.jobs(["queued", "dispatched", "running"]):
                 if job.kind != "maintenance":
